@@ -1,7 +1,8 @@
+import { BrowseDock, BrowseHeader, BrowseTitle } from './BrowseChrome'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { FileText, Maximize2, RefreshCw } from 'lucide-react'
+import { FileText, Maximize2 } from 'lucide-react'
 import type { Connector, DemoNote } from '../data/demo'
 import type { ArtifactLedger } from '../services/artifacts'
 import { readArtifact } from '../services/artifacts'
@@ -45,11 +46,12 @@ export default function ResultTimeline({navigation,capture,notes,connectors,arti
   const filtered=events.filter(e=>!project||e.project===project)
   const days=[...new Set(filtered.map(e=>e.day))]
   return <section id="notebook-timeline" className="result-timeline" aria-label="项目时间轴">
-    <header className="directory-head">{navigation}<div className="directory-title"><h1>时间轴</h1><span>{filtered.length}</span></div>
-      <div className="header-actions">{split&&<Link className="icon-button" to="/timeline" aria-label="铺满时间轴"><Maximize2 size={16}/></Link>}
-      <button className="icon-button" aria-label="刷新时间轴" onClick={refresh}><RefreshCw size={16}/></button>{capture}</div></header>
-    {topics.length>0&&<div className="timeline-projects" aria-label="筛选项目">{['',...topics].map(t=><button key={t} onClick={()=>onProject(t)} aria-pressed={project===t}>{t||'全部项目'}</button>)}</div>}
+    <BrowseHeader refresh={refresh} label="刷新时间轴" busy={loading || pending}>
+      {split && <Link className="icon-button" to="/timeline" aria-label="铺满时间轴"><Maximize2 size={16}/></Link>}
+    </BrowseHeader>
     <div className="timeline-scroll">
+      <BrowseTitle title="时间轴">{filtered.length} 条记录 · {days.length} 天</BrowseTitle>
+      {topics.length>0&&<div className="timeline-projects" aria-label="筛选项目">{['',...topics].map(t=><button key={t} onClick={()=>onProject(t)} aria-pressed={project===t}>{t||'全部项目'}</button>)}</div>}
       {!days.length&&<p className="paper-empty" role="status">{pending||loading?'正在读取项目进展…':'暂无阶段结果。已保存的笔记版本和项目脉络中的日期节点会显示在这里。'}</p>}
       {days.map(day=><section className="timeline-day" key={day}><h2><time dateTime={day}>{Number(day.slice(5,7))} 月 {Number(day.slice(8))} 日</time><small>{day.slice(0,4)}</small></h2>
         {filtered.filter(e=>e.day===day).map(e=><Link key={e.key} className="timeline-result" to={resultHref(e)} onClick={onOpen}>
@@ -57,5 +59,6 @@ export default function ResultTimeline({navigation,capture,notes,connectors,arti
           {e.summary&&<p>{e.summary}</p>}<span className="result-file"><FileText size={13}/>{e.note.path?.split('/').pop() || e.note.title}</span></div></Link>)}</section>)}
       {(error||sourceError)&&<p role="status" className="timeline-source-status">部分来源未连接 <button onClick={refresh}>重新读取</button></p>}
     </div>
+    <BrowseDock navigation={navigation} capture={capture}/>
   </section>
 }

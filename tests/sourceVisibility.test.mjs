@@ -6,7 +6,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 const folder=mkdtempSync(join(tmpdir(),'cn-sources-'))
-const built=buildSync({stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {MemoryRouter} from 'react-router';import Directory from './src/components/NoteDirectory';export const render=(props)=>renderToStaticMarkup(<MemoryRouter><Directory {...props} onRefresh={()=>{}} onRemove={()=>true} loading={false}/></MemoryRouter>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',write:false,logLevel:'silent'})
+const built=buildSync({stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {MemoryRouter} from 'react-router';import Directory from './src/components/NoteDirectory';export const render=(props)=>renderToStaticMarkup(<MemoryRouter><Directory {...props} onRefresh={()=>{}} onRemove={()=>true} loading={false}/></MemoryRouter>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,loader:{'.svg':'dataurl'},platform:'node',format:'cjs',jsx:'automatic',write:false,logLevel:'silent'})
 const file=join(folder,'render.cjs');writeFileSync(file,built.outputFiles[0].contents);const {render}=createRequire(import.meta.url)(file);rmSync(folder,{recursive:true,force:true})
 const connector=(id)=>({id,name:`来源-${id}`,type:'本地服务',address:'https://example.test',port:'',path:id})
 const props={connectors:['ready','error','loading'].map(connector),sources:{ready:{status:'ready'},error:{status:'error'},loading:{status:'loading'}},notes:[{id:'n',connectorId:'ready',path:'note.md',title:'文件',folders:[],ext:'.md'}]}

@@ -1,7 +1,7 @@
 import GitHubReader from './components/GitHubReader'
 import { useProjectPages } from './hooks/useProjectPages'
 import { useUiUpdates } from './hooks/useUiUpdates'
-import { FolderTree, ListTree, PenLine } from 'lucide-react'
+import { FolderClosed, History, SquarePen } from 'lucide-react'
 import ResultTimeline from './components/ResultTimeline'
 import NotebookJot from './components/NotebookJot'
 import './components/ResultTimeline.css'
@@ -40,6 +40,7 @@ import { useNotebook } from './hooks/useNotebook'
 import { connectorBase, listProjects, projectConnector, loadFile } from './services/connectors'
 import type { SourceState } from './services/connectors'
 import './structure.css'
+import './spatial.css'
 
 function FileReader({ note, connector, expanded, onReturnDirectory, onToggleDirectory, directoryVisible, revision, artifactVersion, onSaveArtifact, artifactTask, onCancelArtifact, onHistory, onEditCurrent, historical, onSaveContent }: {
   note: DemoNote; connector: Connector; expanded: boolean; onReturnDirectory: () => void; onToggleDirectory: () => void; directoryVisible: boolean; revision: number; artifactVersion?:string; onSaveArtifact:(draft:ArtifactDraft)=>void;artifactTask?:ArtifactTask;onCancelArtifact:()=>void;onHistory?:()=>void;onEditCurrent?:()=>void;historical:boolean;onSaveContent?:(content:string,format:string,expectedContent:string,expectedSource?:string)=>Promise<{mtime:number}>
@@ -178,10 +179,10 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
   const toFiles=id?`/note/${encodeURIComponent(id)}${requestedVersion?'?version='+encodeURIComponent(requestedVersion):''}${route.hash}`:'/'
   const browseActions = {
     navigation: <nav className="browse-switch" aria-label="浏览方式">
-      <Link className="icon-button" to={toFiles} title="文件树" aria-label="文件树" aria-current={!timeline?'page':undefined} onClick={()=>setDirectoryOpen(true)}><FolderTree size={18}/></Link>
-      <Link className="icon-button" to="/timeline" title="时间轴" aria-label="时间轴" aria-current={timeline?'page':undefined} onClick={()=>{setDirectoryOpen(true);setMobileDirectoryOpen(false)}}><ListTree size={18}/></Link>
+      <Link className="icon-button" to={toFiles} title="文件树" aria-label="文件树" aria-current={!timeline?'page':undefined} onClick={()=>setDirectoryOpen(true)}><FolderClosed size={20}/><span>笔记</span></Link>
+      <Link className="icon-button" to="/timeline" title="时间轴" aria-label="时间轴" aria-current={timeline?'page':undefined} onClick={()=>{setDirectoryOpen(true);setMobileDirectoryOpen(false)}}><History size={20}/><span>时间轴</span></Link>
     </nav>,
-    capture: <button className="icon-button capture-trigger" title="记一笔" aria-label="记一笔" onClick={()=>setJot(true)}><PenLine size={16}/></button>
+    capture: <button className="icon-button capture-trigger" title="记一笔" aria-label="记一笔" onClick={()=>setJot(true)}><SquarePen size={23}/></button>
   }
   const fileDirectory = <NoteDirectory {...browseActions} github={github} connectors={connectors} notes={notes} sources={sources} selectedId={gitNote ?? note?.id} loading={initializing} error={initError} onSelect={() => setMobileDirectoryOpen(false)} onRemove={(id) => onSave(connectors.filter(item => item.id !== id))} onRefresh={() => { refresh(); setArtifactRevision(value=>value+1); setFileRevision((value) => value + 1) }} />
   const directory=<div className={'notebook-browse'+(overview?' browse-wide':'')}>

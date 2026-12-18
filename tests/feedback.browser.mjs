@@ -16,8 +16,8 @@ window.native=async(name,key,a)=>{if(name!=='LocalNotebook')throw Error('Unexpec
 window.http=async a=>{window.remoteCalls++;if(!window.connected)throw Error('Mac mini 未连接');const u=new URL(a.url);if(u.pathname==='/api/note-projects')return {status:200,data:{projects:[{id:'Remote',path:'/remote',name:'Mac mini'}]}};if(u.pathname==='/api/circlenote/annotations'){window.imports++;return {status:200,data:{revision:1,annotations:JSON.parse(a.data).changes.map(c=>c.value)}}};if(u.pathname==='/api/circlenote/artifacts')return {status:200,data:{artifacts:{}}};if(u.pathname.endsWith('/tree'))return {status:200,data:{tree:{type:'dir',children:[]}}};throw Error('Unexpected URL '+a.url)};
 window.mount=()=>{localStorage.clear();localStorage.setItem('circlenote.connectors.v2',JSON.stringify([{id:'local',name:'本地笔记',address:location.origin,port:'',path:'CircleNote',type:'本地服务'},{id:'mac',name:'Mac mini',address:'https://mac.test',port:'',path:'/remote',type:'本地服务'}]));window.legacyKey='circlenote.interaction.v1:https://mac.test:mac:旧笔记.md';window.legacy=JSON.stringify({provider:'hermes',conversations:{},annotations:[{id:'old',text:'离线保留的批注',quote:'正文',created:'2026-10-31'}]});localStorage.setItem(window.legacyKey,window.legacy);createRoot(document.getElementById('root')).render(<BrowserRouter><ChatProvider><App/></ChatProvider></BrowserRouter>)};
 window.mount();`
-const result=await build({stdin:{contents:entry,loader:'tsx',resolveDir:resolve('.')},bundle:true,format:'iife',jsx:'automatic',write:false,define:{'import.meta.env':JSON.stringify({VITE_OFFLINE:'1'})},loader:{'.css':'empty'},plugins:[{name:'native-fixture',setup(b){b.onResolve({filter:/^@capacitor\/core$/},()=>({path:'native',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:`export const Capacitor={getPlatform:()=> 'android',convertFileSrc:v=>v};export const CapacitorHttp={request:a=>window.http(a)};export const registerPlugin=name=>new Proxy({},{get:(_,key)=>a=>window.native(name,key,a)});`}))}}]})
-const css=['src/index.css','src/structure.css','src/components/voiceInput.css'].map(p=>readFileSync(p,'utf8')).join('\n')
+const result=await build({stdin:{contents:entry,loader:'tsx',resolveDir:resolve('.')},bundle:true,format:'iife',jsx:'automatic',write:false,define:{'import.meta.env':JSON.stringify({VITE_OFFLINE:'1'})},loader:{'.css':'empty','.svg':'dataurl'},plugins:[{name:'native-fixture',setup(b){b.onResolve({filter:/^@capacitor\/core$/},()=>({path:'native',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:`export const Capacitor={getPlatform:()=> 'android',convertFileSrc:v=>v};export const CapacitorHttp={request:a=>window.http(a)};export const registerPlugin=name=>new Proxy({},{get:(_,key)=>a=>window.native(name,key,a)});`}))}}]})
+const css=['src/index.css','src/structure.css','src/components/voiceInput.css','src/components/ResultTimeline.css','src/spatial.css'].map(p=>readFileSync(p,'utf8')).join('\n')
 const html='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>'+css+':root{--safe-area-inset-top:32px;--safe-area-inset-bottom:24px;--safe-area-inset-left:8px;--safe-area-inset-right:8px}</style><div id="root"></div><script src="/bundle.js"></script>'
 const server=createServer((req,res)=>{if(req.url==='/bundle.js'){res.setHeader('content-type','text/javascript; charset=utf-8');res.end(result.outputFiles[0].text)}else{res.setHeader('content-type','text/html; charset=utf-8');res.end(html)}})
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
@@ -44,11 +44,11 @@ try{
  for(const selector of ['.directory-head','.reader-header']){
   const bar=page.locator(selector)
   assert.equal((await bar.boundingBox()).height,48)
-  assert.equal(await bar.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)')
+  assert.equal(await bar.evaluate(el=>getComputedStyle(el).backgroundColor),selector==='.reader-header'?'rgb(255, 255, 255)':'rgba(0, 0, 0, 0)')
   assert.equal(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth),true)
  }
- assert.equal(await page.locator('.directory-head .browse-switch').count(),1)
- checks.push('the directory and local note use aligned single-row white headers')
+ assert.equal(await page.locator('.browse-dock .browse-switch').count(),1)
+ checks.push('compact headers stay aligned with navigation in the bottom dock')
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=240;c.height=140;const x=c.getContext('2d');x.fillStyle='#f5e9d4';x.fillRect(0,0,240,140);x.fillStyle='#f54001';x.fillRect(20,25,60,60);x.fillStyle='#302820';x.font='20px sans-serif';x.fillText('CircleNote',90,62);return c.toDataURL('image/png').split(',')[1]})
  const image={name:'验收图片.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')}
  for(const ext of ['html','md']){

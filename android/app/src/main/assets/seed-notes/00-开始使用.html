@@ -1,8 +1,66 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CircleNote · 当前使用指南</title><style>body{max-width:900px;margin:auto;padding:28px 22px;font:16px/1.8 system-ui,sans-serif;color:#302c26;background:#faf7f1}h1{font-size:30px}h2{font-size:21px;margin-top:30px}a{color:#285f9e}li{margin:10px 0}.meta{color:#746d62}section{border-top:1px solid #dfd7cb;padding-top:12px}</style></head><body>
-<h1>CircleNote · 当前使用指南</h1><p class="meta">CircleNote Android · 独立版</p>
-<section><h2>阅读、目录和批注</h2><p>来源名称左侧箭头可折叠目录；拖动目录与正文之间的分隔线可调宽，双击恢复默认。长按正文约半秒后拖动圈选，松开填写批注。批注可移动和缩放；顶部眼睛控制显隐。</p></section>
-<section><h2>三种导出方式</h2><ul><li><b>··· → 导出 HTML（含批注）</b>：生成可在浏览器阅读的独立 HTML，嵌入图片，将圈选转换为引用高亮，末尾附批注意见。采用统一阅读排版。</li><li><b>··· → 导出原格式正文</b>：保留当前所选正文的 HTML、Markdown 或 TXT 格式。HTML 源码保留作者样式；相对图片、CSS 等外部资源仍需原资源文件。不包含历史与批注。</li><li><b>··· → 导出 PDF（含批注）</b>：进入系统打印，选择保存为 PDF。</li></ul><p>编辑时先返回预览再导出 HTML/PDF。原格式导出包含当前草稿；历史模式导出当前正在查看的版本。</p></section>
-<section><h2>输入法语音与 IR 按钮</h2><p>IR 悬浮语音按钮默认隐藏。可在正文、批注或 AI 输入框使用输入法自带语音。需要应用内语音手势时，在设置 → 语音输入 → 显示 IR 语音输入按钮开启。</p><p>开启后：阅读页上滑直接发送到 AI，左滑填入批注，左上滑取消。AI 对话中正常松手会识别并发送；编辑器语音先进入正文草稿，保存后生效。</p></section>
-<section><h2>编辑、AI 与历史</h2><p>顶部铅笔进入编辑模式，可插图并保存。··· → AI 对话可提问或明确要求按批注修改文件。成功修订会保留旧版正文与批注；历史版本中查看与回退。云端目录保持只读，不能直接覆盖云端原文。</p></section>
-<section><h2>文档与联网</h2><p>在设置中添加自己的 GitHub 仓库或 HTTPS 云目录。手机上经过修改或带历史的说明不会被自动移动、覆盖。</p><p>本地笔记可断网阅读编辑；云模型和应用内语音需要联网，Mac 来源需要对应网关。单篇导出不是全量备份，不包含全部历史、会话与附件目录。</p></section>
-</body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CircleNote · 使用指南</title>
+<style>
+  *{box-sizing:border-box}
+  body{max-width:760px;margin:0 auto;padding:clamp(20px,5vw,44px);background:white;color:#18243b;font:15px/1.8 system-ui,sans-serif}
+  header{padding-top:6px}
+  header small{display:flex;align-items:center;gap:8px;font:650 13px/1.5 system-ui;color:#165cda;letter-spacing:.2px}
+  header small::before{content:"";width:9px;height:9px;border:3px solid #1676ff;border-radius:50%}
+  h1{font-size:clamp(27px,6.6vw,38px);line-height:1.3;letter-spacing:-.8px;margin:14px 0 10px}
+  h2{display:flex;align-items:center;gap:10px;font-size:18px;line-height:1.45;margin:0 0 12px}
+  h2 span{font:650 12px/26px system-ui;text-align:center;border-radius:9px;background:#eaf2ff;color:#145dd5;width:30px}
+  p{margin:8px 0;color:#465774}
+  b{color:#213353;font-weight:600}
+  section{padding:22px 0 16px;border-bottom:1px solid #e6ebf3}
+  aside{border-radius:20px;background:radial-gradient(ellipse at 90% 7%,#cdf4ff,transparent 65%),linear-gradient(115deg,#f3f3ff,#dee8ff);margin:24px 0 6px;padding:23px;box-shadow:inset 0 0 0 1px #7d9cd418}
+  aside b{font-size:13px;color:#245bb9}
+  aside p{font:550 16px/2.1 system-ui,sans-serif;margin:9px 0;color:#182744}
+  em{position:relative;font-style:normal;white-space:nowrap}
+  em::after{content:"";position:absolute;inset:-6px -7px;border:2px solid #297af9;border-radius:50%;transform:rotate(-6deg);pointer-events:none}
+  aside small{display:block;color:#48608a;font-size:13px}
+  ul{margin:10px 0;padding-left:19px;color:#465774}
+  li{margin:10px 0}
+  li::marker{color:#417fff}
+</style>
+</head>
+<body>
+<header>
+  <small>CircleNote　/　使用指南</small>
+  <h1>圈住想法，写下批注</h1>
+  <p>从目录打开笔记，长按正文约半秒，拖动手指画出范围。松开后，就能把想法留在原文旁边。</p>
+</header>
+<aside>
+  <b>试一试</b>
+  <p>周末沿着海岸散步，记得带上 <em>随身相机</em> 。</p>
+  <small>试着圈住「随身相机」，加一句「别忘了备用电池」。</small>
+</aside>
+<section>
+  <h2><span>01</span>在目录和正文之间切换</h2>
+  <p>点左上角的侧栏按钮查看目录。点击来源名称可折叠文件树。展开屏幕后，拖动分隔线调节宽度，双击恢复默认。</p>
+  <p>移动或缩放批注，轻点顶部的眼睛图标即可切换显隐。在设置里可以选择手绘、矩形或圆形圈选。</p>
+</section>
+<section>
+  <h2><span>02</span>编辑和回看版本</h2>
+  <p>点铅笔编辑正文、插图并保存。打开右上角的<b>更多 → AI 对话</b>，可以就选区提问，或要求按批注修改文件。通过<b>历史版本</b>查看或回退已保存的修订。</p>
+  <p>在<b>设置 → GitHub 目录</b>添加自己的仓库。打开可编辑的 GitHub 文件后，从右上角的更多菜单刷新或保存到 GitHub。普通只读云目录无法覆盖原文。</p>
+</section>
+<section>
+  <h2><span>03</span>导出一份笔记</h2>
+  <ul>
+    <li><b>HTML（含批注）</b>　将图片和批注嵌入独立网页，用高亮展示引用内容，文末附批注意见。</li>
+    <li><b>原格式正文</b>　保留 HTML、Markdown 或 TXT 原格式和当前草稿。相对路径引用的图片和样式仍需要原资源，不含批注和版本历史。</li>
+    <li><b>PDF（含批注）</b>　在系统打印页选择保存为 PDF。</li>
+  </ul>
+  <p>先返回预览再导出 HTML 或 PDF。在历史模式下导出的是正在查看的版本。单篇导出不包含完整的历史、会话和附件目录。</p>
+</section>
+<section>
+  <h2><span>04</span>语音和联网</h2>
+  <p>可以直接使用输入法语音。需要手势时，前往<b>设置 → 语音输入</b>，开启 IR 悬浮麦克风。阅读时上滑发给 AI，左滑填入批注，左上滑取消。在对话中松手可识别语音，在编辑器中语音进入正文草稿，保存后生效。</p>
+  <p>本地笔记可断网阅读和编辑。云模型和应用内语音需要联网，Mac 来源需要对应网关。</p>
+</section>
+</body>
+</html>

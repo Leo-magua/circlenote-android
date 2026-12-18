@@ -46,7 +46,7 @@ function previewDocument(content: string, source?: NoteSource, project?:boolean)
   policy.content = project ? "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'" : `default-src 'none'; script-src 'none'; style-src 'unsafe-inline' ${origin}; img-src data: https: ${origin}; font-src data: ${origin}; base-uri 'none'; form-action 'none'`
   const viewport = safeDoc.createElement('meta'); viewport.name = 'viewport'; viewport.content = 'width=device-width, initial-scale=1'
   const fallback = safeDoc.createElement('style')
-  fallback.textContent = ':where(html){color:#37322a;background:#fff;font-family:system-ui,sans-serif;overflow-wrap:anywhere}:where(body){margin:24px}:where(img,svg){max-width:100%;height:auto}:where(pre){overflow-x:auto}:where(table){max-width:100%}'
+  fallback.textContent = ':where(html){color:#1b2941;background:#fff;font-family:system-ui,sans-serif;overflow-wrap:anywhere}:where(body){margin:24px}:where(img,svg){max-width:100%;height:auto}:where(pre){overflow-x:auto}:where(table){max-width:100%}'
   safeDoc.head.prepend(policy, viewport, fallback)
   return '<!doctype html>' + safeDoc.documentElement.outerHTML
 }

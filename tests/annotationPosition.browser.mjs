@@ -3,7 +3,7 @@ import {createRequire} from 'node:module'
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 const require=createRequire(import.meta.url),{buildSync}=require('esbuild')
-const {chromium}=require('playwright')
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const component=process.env.BASELINE_ROOT?resolve(process.env.BASELINE_ROOT,'src/components/RealAnnotations.tsx'):'./src/components/RealAnnotations'
 const entry=`
 import React,{useRef,useState} from 'react';import{createRoot}from'react-dom/client';
@@ -19,7 +19,7 @@ window.mount=(html,frame)=>{
 };`
 const script=buildSync({stdin:{contents:entry,loader:'tsx',resolveDir:resolve('.')},bundle:true,format:'iife',jsx:'automatic',write:false}).outputFiles[0].text
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})})
-const styles=readFileSync('src/index.css','utf8')+readFileSync('src/structure.css','utf8')
+const styles=readFileSync('src/index.css','utf8')+readFileSync('src/structure.css','utf8')+readFileSync('src/spatial.css','utf8')
 const reports=[];mkdirSync('artifacts',{recursive:true})
 try{
  const page=await browser.newPage({viewport:{width:430,height:780}})
