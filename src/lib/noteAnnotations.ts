@@ -15,5 +15,6 @@ export function annotationAnchor(points:Point[],bounds:{width:number;height:numb
 }
 export function annotationViewport(anchor:Point,scroll:Point,bounds:{width:number;height:number},editing=false,size?:{width:number;height:number}) {
   const width=Math.min(size?.width??238,Math.max(1,bounds.width-16)),height=Math.min(size?.height??132,Math.max(1,bounds.height-16)),y=anchor.y-scroll.y
-  return {x:Math.max(8,Math.min(anchor.x-scroll.x,bounds.width-width-8)),y:Math.max(8,Math.min(y,Math.max(8,bounds.height-height))),visible:editing||(y>-height&&y<bounds.height),width,height}
+  const clampedY=Math.max(8,Math.min(y,Math.max(8,bounds.height-height)))
+  return {x:Math.max(8,Math.min(anchor.x-scroll.x,bounds.width-width-8)),y:editing?clampedY:y,visible:editing||(y>-height&&y<bounds.height),width,height}
 }

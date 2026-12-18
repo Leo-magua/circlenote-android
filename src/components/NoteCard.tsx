@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { Sparkles } from 'lucide-react'
 import type { NoteTab } from '../types'
 
 interface NoteCardProps {
   moveHandle?: ReactNode
   onEditQuote?:()=>void
+  onRevise?: (id: string) => void
   note: NoteTab
   active: boolean
   cursorPos: number | null
@@ -17,10 +19,10 @@ interface NoteCardProps {
 }
 
 /**
- * 批注标签页：仅展示文本，右上角删除 + 缩小。
+ * 批注标签页：仅展示文本，右上角按批注改文件 + 删除 + 缩小。
  * 文本区内可编辑；光标位置由父组件统一管理（全局唯一）。
  */
-export default function NoteCard({ moveHandle, onEditQuote, note, active, cursorPos, onChange, onFocus, onTap, onDelete, onCollapse }: NoteCardProps) {
+export default function NoteCard({ moveHandle, onEditQuote, onRevise, note, active, cursorPos, onChange, onFocus, onTap, onDelete, onCollapse }: NoteCardProps) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const composing = useRef(false)
 
@@ -55,10 +57,13 @@ export default function NoteCard({ moveHandle, onEditQuote, note, active, cursor
         {moveHandle ?? <span className="note-quote">{note.blockExcerpt}</span>}
         <span className="note-head-btns">
           {onEditQuote && <button type="button" className="edit-quote" onClick={event=>{event.stopPropagation();onEditQuote()}}>改原文</button>}
-          <button className="note-btn" onClick={event => { event.stopPropagation(); onDelete(note.id) }} aria-label="删除批注">
+          {onRevise && <button type="button" className="note-btn note-btn-revise" onClick={event => { event.stopPropagation(); onRevise(note.id) }} aria-label="按批注修改文件" title="按此批注发起对话修改文件">
+            <Sparkles size={14} />
+          </button>}
+          <button type="button" className="note-btn" onClick={event => { event.stopPropagation(); onDelete(note.id) }} aria-label="删除批注">
             <TrashIcon />
           </button>
-          <button className="note-btn" onClick={event => { event.stopPropagation(); onCollapse(note.id) }} aria-label="缩小批注">
+          <button type="button" className="note-btn" onClick={event => { event.stopPropagation(); onCollapse(note.id) }} aria-label="缩小批注">
             <MinIcon />
           </button>
         </span>

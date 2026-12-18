@@ -104,11 +104,22 @@ export default function RealNoteReader({project,onProjectEdit,id,title,content,f
     if(format==='.html'){const doc=new DOMParser().parseFromString(content,'text/html');doc.querySelectorAll('script,style').forEach(node=>node.remove());return doc.body.textContent??''}
     return content
   }
-  async function send(retry=false, voiceText?:string){
+  async function send(retry=false, voiceText?:string, quoteOverride?:string){
     const submittedText=(voiceText??room.draft).trim()
     let linkedNotes:import('../lib/chatSessions').NoteContext[]=[]
     try {linkedNotes=await Promise.all((room.attachments??[]).filter(n=>n.id!==notebookLinks?.currentId).map(n=>{if(!notebookLinks)throw new Error('关联笔记来源不可用');return notebookLinks.resolve(n.id)}))}catch(reason){setError(reason instanceof Error?reason.message:'关联笔记加载失败，请移除后重试。');return}
-    const text=artifactTask?content:renderedText();setContextLimited(text.length>80000);setError('');await chat.send({id:`${source?.base??window.location.origin}:${id}`,title,path:source?.path??title,format:format??'.md',content:text,linkedNotes,annotations:session.annotations,artifactTask:artifactTask&&(artifactTask.mode!=='tool'||content.length<=80000)?{...artifactTask,requestId:conversationId(),expectedContent:content,format:format??'.md',annotationSession:localStorage.getItem(key)??undefined,annotations:prepareNoteContext({id,title,path:source?.path??title,format:format??'.md',content,annotations:session.annotations}).annotations}:undefined},chatQuote,retry,room.id,submittedText)}
+    const text=artifactTask?content:renderedText();setContextLimited(text.length>80000);setError('');await chat.send({id:`${source?.base??window.location.origin}:${id}`,title,path:source?.path??title,format:format??'.md',content:text,linkedNotes,annotations:session.annotations,artifactTask:artifactTask&&(artifactTask.mode!=='tool'||content.length<=80000)?{...artifactTask,requestId:conversationId(),expectedContent:content,format:format??'.md',annotationSession:localStorage.getItem(key)??undefined,annotations:prepareNoteContext({id,title,path:source?.path??title,format:format??'.md',content,annotations:session.annotations}).annotations}:undefined},quoteOverride??chatQuote,retry,room.id,submittedText)}
+  function reviseByAnnotation(annotationId:string){
+    const target=session.annotations.find(a=>a.id===annotationId)
+    if(!target)return
+    setOpen(true);setRecords(false)
+    if(room.messages.some(message=>message.state==='streaming')){setError('当前对话正在回复，请稍后发送。');return}
+    const opinion=target.text.trim()
+    if(!opinion){setChatQuote(target.quote);setError('请先填写批注意见，或在下方输入修改要求后发送。');return}
+    setChatQuote('')
+    const prompt=`请按这条批注意见修改当前文件内容，保留未要求修改的内容和原有结构：\n${opinion}`
+    void send(false,prompt,target.quote).catch(reason=>setError(reason instanceof Error?reason.message:'发送失败，请重试。'))
+  }
   function changeAnnotation(annotationId:string,text:string,pos:number|null){setSession(value=>({...value,annotations:value.annotations.map(a=>a.id===annotationId?{...a,text}:a)}));if(pos!==null)setCursor({id:annotationId,pos})}
   function focusAnnotation(annotationId:string,pos:number|null){setCursor(previous=>{if(pos===null)return previous?.id===annotationId?null:previous;return previous?.id===annotationId&&previous.pos===pos?previous:{id:annotationId,pos}})}
   function collapse(annotationId:string,collapsed:boolean){setSession(value=>({...value,annotations:value.annotations.map(a=>a.id===annotationId?{...a,collapsed}:a)}));if(collapsed)setCursor(value=>value?.id===annotationId?null:value)}
@@ -193,7 +204,7 @@ export default function RealNoteReader({project,onProjectEdit,id,title,content,f
         setSession(previous=>({...previous,annotations:previous.annotations.flatMap(a=>a.id!==editQuote.id?[a]:a.text.trim()?[{...a,quote:quote||a.quote,collapsed:true,hits:undefined}]:[])}))
         setEditQuote(null)
       }}/>}
-    {annotationsVisible&&<RealAnnotations onEditQuote={onProjectEdit ? editSelection : undefined} annotations={session.annotations} host={host} camera={cameraRef} selected={selected} cursor={cursor} onChange={changeAnnotation} onFocus={focusAnnotation} onTap={annotationId=>{lastAnnotation.current=annotationId;setSelected(annotationId)}} onRemove={remove} onCollapse={collapse} onResize={(annotationId,size,anchor,cardOffset)=>setSession(value=>({...value,annotations:value.annotations.map(a=>a.id===annotationId?{...a,size,anchor,cardOffset}:a)}))}/> }
+    {annotationsVisible&&<RealAnnotations onEditQuote={onProjectEdit ? editSelection : undefined} onRevise={source?.readOnly ? undefined : reviseByAnnotation} annotations={session.annotations} host={host} camera={cameraRef} selected={selected} cursor={cursor} onChange={changeAnnotation} onFocus={focusAnnotation} onTap={annotationId=>{lastAnnotation.current=annotationId;setSelected(annotationId)}} onRemove={remove} onCollapse={collapse} onResize={(annotationId,size,anchor,cardOffset)=>setSession(value=>({...value,annotations:value.annotations.map(a=>a.id===annotationId?{...a,size,anchor,cardOffset}:a)}))}/> }
     {annotationSync.enabled&&annotationSync.status.state==='error'&&<div className="annotation-sync-error" role="alert"><span>批注暂未同步：{annotationSync.status.message} 本机记录保留。</span><button className="paper-button" onClick={()=>void annotationSync.retry()?.catch(()=>{})}>重试</button><button className="paper-button" onClick={()=>exportText(JSON.stringify(session.annotations,null,2),'.annotations.json')}>导出本机批注</button><button className="paper-button" onClick={()=>{if(window.confirm('使用服务端批注替换当前显示？本机副本会保留备份，建议先导出。'))void annotationSync.useServer()?.catch(reason=>setError(reason instanceof Error?reason.message:'读取失败'))}}>使用服务端</button></div>}
     {armed&&<div className="circle-mode-hint" role="status">拖动框选，或长按正文画圈<button onClick={()=>setArmed(false)}>取消</button></div>}
     {open&&<Suspense fallback={null}><NoteChatPanel note={{id:`${source?.base??window.location.origin}:${id}`,title,path:source?.path??title,format:format??'.md'}} quote={chatQuote} onSend={send} onSaveHtml={onSaveArtifact?(content:string,message:ConversationMessage)=>onSaveArtifact({noteId:artifactNoteId??id,content,parentId:artifactParentId,source,provenance:{kind:'ai',conversationId:room.id,messageId:message.id,provider:message.provider??room.provider,annotations:session.annotations}}):undefined} notice={error}>

@@ -34,3 +34,12 @@ test('focused annotation remains mounted and visible when keyboard reduces the r
  // Shrinking does not change the stored document anchor.
  assert.deepEqual(anchor,{x:180,y:560})
 })
+
+test('idle annotation scrolls smoothly past the top edge without hovering at y=8 and hides once scrolled away',()=>{
+ const anchor={x:40,y:120},bounds={width:392,height:600}
+ const partial=annotationViewport(anchor,{x:0,y:160},bounds,false)
+ assert.equal(partial.visible,true)
+ assert.equal(partial.y,-40)
+ const gone=annotationViewport(anchor,{x:0,y:260},bounds,false)
+ assert.equal(gone.visible,false)
+})

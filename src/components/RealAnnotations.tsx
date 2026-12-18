@@ -10,14 +10,23 @@ import type {NoteCamera} from '../lib/noteCanvas'
 import {circledText} from '../lib/circledText'
 interface Props {
   onEditQuote?:(a:NoteAnnotation)=>void
+  onRevise?:(id:string)=>void
   camera:RefObject<NoteCamera>
   annotations:NoteAnnotation[];host:RefObject<HTMLDivElement|null>;selected:string|null;cursor:{id:string;pos:number}|null
   onChange:(id:string,text:string,pos:number|null)=>void;onFocus:(id:string,pos:number|null)=>void
   onTap:(id:string)=>void;onRemove:(id:string)=>void;onCollapse:(id:string,collapsed:boolean)=>void;onResize:(id:string,size:{width:number;height:number},anchor:Point,cardOffset:Point)=>void
 }
-export default function RealAnnotations({annotations,onEditQuote,host,camera,selected,cursor,onChange,onFocus,onTap,onRemove,onCollapse,onResize}:Props){
+export default function RealAnnotations({annotations,onEditQuote,onRevise,host,camera,selected,cursor,onChange,onFocus,onTap,onRemove,onCollapse,onResize}:Props){
   const layer=useRef<HTMLDivElement>(null),[view,setView]=useState({width:0,height:0,x:0,y:0}),[pins,setPins]=useState<Record<string,Point>>({})
   const located=useRef(new Map<string,{body:HTMLElement;signature:string;range:Range|null}>())
+  const focusScroll=useRef<{id:string;y:number}|null>(null)
+  const onFocusRef=useRef(onFocus)
+  useEffect(()=>{onFocusRef.current=onFocus},[onFocus])
+  const handleFocus=(id:string,pos:number|null)=>{
+    const container=host.current,frame=container?.querySelector('iframe')
+    focusScroll.current=pos===null?null:{id,y:frame?.contentWindow?.scrollY??container?.scrollTop??0}
+    onFocus(id,pos)
+  }
   useEffect(()=>{
     const container=host.current,overlay=layer.current;if(!container||!overlay)return
     let frame:HTMLIFrameElement|null=null,frameWindow:Window|null=null,body:HTMLElement|null=null,request=0,live=true
@@ -37,11 +46,23 @@ export default function RealAnnotations({annotations,onEditQuote,host,camera,sel
       setPins(old=>JSON.stringify(old)===JSON.stringify(nextPins)?old:nextPins)
     }
     const schedule=()=>{if(live&&!request)request=requestAnimationFrame(read)}
+    const onScroll=()=>{
+      const focused=focusScroll.current
+      if(focused){
+        const y=frameWindow?.scrollY??container.scrollTop
+        if(Math.abs(y-focused.y)>12){
+          focusScroll.current=null
+          if(overlay.contains(document.activeElement)&&document.activeElement instanceof HTMLElement)document.activeElement.blur()
+          onFocusRef.current(focused.id,null)
+        }
+      }
+      schedule()
+    }
     const observer=new ResizeObserver(schedule);observer.observe(overlay)
     const attach=()=>{
       const next=container.querySelector('iframe')
-      if(next!==frame){frame?.removeEventListener('load',attach);frameWindow?.removeEventListener('scroll',schedule);frame=next;frame?.addEventListener('load',attach)}
-      frameWindow?.removeEventListener('scroll',schedule);frameWindow=frame?.contentWindow??null;frameWindow?.addEventListener('scroll',schedule,{passive:true})
+      if(next!==frame){frame?.removeEventListener('load',attach);frameWindow?.removeEventListener('scroll',onScroll);frame=next;frame?.addEventListener('load',attach)}
+      frameWindow?.removeEventListener('scroll',onScroll);frameWindow=frame?.contentWindow??null;frameWindow?.addEventListener('scroll',onScroll,{passive:true})
       const nextBody=frame?.contentDocument?.body??container.querySelector<HTMLElement>('article')
       if(body!==nextBody){if(body){observer.unobserve(body);body.removeEventListener('load',schedule,true)}body=nextBody;if(body){observer.observe(body);body.addEventListener('load',schedule,true);void body.ownerDocument.fonts?.ready.then(schedule)}}
       const overlayRect=overlay.getBoundingClientRect(),frameRect=frame?.getBoundingClientRect()
@@ -74,16 +95,16 @@ export default function RealAnnotations({annotations,onEditQuote,host,camera,sel
       for(const id of located.current.keys())if(!nextRanges.has(id))located.current.delete(id)
       ranges=nextRanges;schedule()
     }
-    container.addEventListener('scroll',schedule,{passive:true});container.addEventListener('note-canvas-change',schedule);window.addEventListener('resize',schedule)
+    container.addEventListener('scroll',onScroll,{passive:true});container.addEventListener('note-canvas-change',schedule);window.addEventListener('resize',schedule)
     const mutation=new MutationObserver(attach);mutation.observe(container,{childList:true,subtree:true});attach()
-    return()=>{live=false;container.removeEventListener('scroll',schedule);container.removeEventListener('note-canvas-change',schedule);window.removeEventListener('resize',schedule);frame?.removeEventListener('load',attach);frameWindow?.removeEventListener('scroll',schedule);body?.removeEventListener('load',schedule,true);observer.disconnect();mutation.disconnect();cancelAnimationFrame(request)}
+    return()=>{live=false;container.removeEventListener('scroll',onScroll);container.removeEventListener('note-canvas-change',schedule);window.removeEventListener('resize',schedule);frame?.removeEventListener('load',attach);frameWindow?.removeEventListener('scroll',onScroll);body?.removeEventListener('load',schedule,true);observer.disconnect();mutation.disconnect();cancelAnimationFrame(request)}
   },[host,annotations,camera])
   return <div ref={layer} className="real-annotation-layer" aria-label="笔记批注">
     {view.width>0&&annotations.map(a=>{
       const pin=pins[a.id]??markCenter(a),x=pin.x-view.x,y=pin.y-view.y
       return <div key={a.id}>
         {a.collapsed&&y>=0&&y<=view.height&&<button type="button" className="annotation-pin" aria-label={`显示批注：${a.quote.slice(0,30)}`} aria-pressed={selected===a.id} title={a.quote} style={{left:Math.max(16,Math.min(x,view.width-16)),top:Math.max(16,Math.min(y,view.height-16))}} onClick={()=>{onTap(a.id);onCollapse(a.id,false)}}><StickyNote size={14}/></button>}
-        {!a.collapsed&&<ResizableAnnotation onEditQuote={onEditQuote&&a.hits?.length ? ()=>onEditQuote(a) : undefined} annotation={{...a,anchor:annotationCardAnchor(a,pin,view)}} selected={selected===a.id} view={view} cursor={cursor} onChange={onChange} onFocus={onFocus} onTap={onTap} onRemove={onRemove} onCollapse={onCollapse} onResize={(id,size,anchor)=>{
+        {!a.collapsed&&<ResizableAnnotation onEditQuote={onEditQuote&&a.hits?.length ? ()=>onEditQuote(a) : undefined} onRevise={onRevise} annotation={{...a,anchor:annotationCardAnchor(a,pin,view)}} view={view} cursor={cursor} onChange={onChange} onFocus={handleFocus} onTap={onTap} onRemove={onRemove} onCollapse={onCollapse} onResize={(id,size,anchor)=>{
           const container=host.current,frame=container?.querySelector('iframe'),scroll={x:frame?.contentWindow?.scrollX??container?.scrollLeft??0,y:frame?.contentWindow?.scrollY??container?.scrollTop??0}
           onResize(id,size,screenPointToNote(anchor,camera.current,scroll),{x:anchor.x-pin.x,y:anchor.y-pin.y})
         }}/>}

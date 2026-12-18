@@ -215,6 +215,8 @@
 .editor-status-error { color: #ac3925; }
 .editor-dialog-overlay { position: fixed; inset: 0; z-index: 110; background: rgba(55,50,42,.3); }
 .editor-dialog { position: fixed; z-index: 111; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--hairline); border-radius: 14px; background: var(--paper-hi); box-shadow: 0 15px 45px rgba(55,50,42,.2); }
+.editor-dialog-overlay.confirm-dialog-overlay { z-index: 180; }
+.editor-dialog.confirm-dialog { z-index: 181; }
 .editor-dialog h2 { margin: 0 0 12px; font: 600 17px var(--sans); } .editor-dialog p { color: var(--ink-soft); font: 13px/1.8 var(--sans); }
 .reader-menu-item[data-disabled] { opacity: .4; pointer-events: none; }
 
@@ -497,6 +499,8 @@
 .resizable-annotation{min-width:0;z-index:2}
 .resizable-annotation .note-card{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;box-sizing:border-box}
 .resizable-annotation .note-head{flex-shrink:0;gap:6px;padding:2px 8px;min-height:32px;box-sizing:border-box}
+.note-btn-revise{color:var(--accent)}
+.note-btn-revise:hover{color:var(--accent);background:var(--paper-deep)}
 .resizable-annotation .note-text{flex:1;min-height:0!important;max-height:none!important;resize:none;overflow:auto}
 .annotation-resize-handle{pointer-events:auto}
 .annotation-resize-shield{position:absolute;inset:0;pointer-events:auto;z-index:1;cursor:nwse-resize}
