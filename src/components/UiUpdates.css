@@ -1,0 +1,16 @@
+.cn-updates{padding:16px 14px;margin:12px 0;background:var(--paper-hi);border:1px solid var(--hairline);border-radius:14px;color:var(--ink);font-size:14px}
+.cn-updates>div,.cn-updates button{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cn-updates small{display:block;color:var(--ink-soft);font-size:12px;line-height:1.6;margin-top:5px}
+.cn-updates button{background:var(--paper-deep);border:none;border-radius:9px;flex-shrink:0;padding:10px;color:var(--accent);font:inherit}
+.cn-updates .cn-pending{border-top:1px solid var(--hairline);padding-top:12px;margin-top:12px}
+.cn-updates .cn-pending button{background:var(--accent);color:white}
+.cn-updates button:disabled{opacity:.6}
+.cn-updates small[role=status]{color:var(--accent)}
+
+.cn-updates details{margin-top:10px;font-size:12px;color:var(--ink-soft)}
+.cn-updates summary{cursor:pointer;padding:5px 0}
+.cn-updates form{display:flex;gap:6px;margin-top:4px}
+.cn-updates input{min-width:0;flex:1;border:1px solid var(--hairline);color:var(--ink);background:var(--paper-hi);border-radius:8px;padding:5px 8px}
+.cn-updates details>button{margin-top:8px}
+.cn-updates{border-left:3px solid #148579}
+.cn-updates .cn-pending button{background:#096c62}

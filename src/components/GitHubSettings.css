@@ -1,0 +1,16 @@
+.gh-settings{margin:12px 0;padding:15px 14px;border:1px solid var(--hairline);background:var(--paper-hi);border-radius:14px;font-size:14px;color:var(--ink)}
+.gh-settings header,.gh-settings button,.gh-source>div,.gh-settings .gh-actions{display:flex;align-items:center;gap:7px}
+.gh-settings header strong,.gh-source b{flex:1;min-width:0;overflow-wrap:anywhere}
+.gh-source,.gh-settings form{border-top:1px solid var(--hairline);margin-top:10px;padding-top:13px}
+.gh-source b{font-size:14px;font-weight:600}
+.gh-settings small,.gh-source span{display:block;color:var(--ink-soft);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.gh-settings small{margin-top:5px}
+.gh-settings .gh-actions{margin-top:11px;flex-wrap:wrap;gap:5px}
+.gh-settings button{font:inherit;font-size:13px;color:var(--accent);background:transparent;border:0;padding:9px 8px;cursor:pointer;border-radius:9px}
+.gh-settings .gh-connect{padding-inline:12px;background:var(--accent);color:white}
+.gh-settings header button{background:var(--paper-deep)}
+.gh-settings button:disabled{opacity:.55}
+.gh-settings label{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:9px;font-size:13px}
+.gh-settings input{width:calc(100% - 68px);border:1px solid var(--hairline);border-radius:8px;padding:9px 7px;background:var(--paper);color:var(--ink);font:inherit}
+.gh-settings input:read-only{opacity:.7}
+.gh-settings [role=alert]{color:#ad4821}

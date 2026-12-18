@@ -1,0 +1,9 @@
+{
+  "name": "NousResearch/hermes-agent",
+  "commit": "02c7ae956e42891d5e337a921b45de0a6067146d",
+  "version": "0.20.5",
+  "license": "MIT",
+  "runtimeScope": "Python agent core; Android adapter and note tools; no user configuration copied",
+  "applicationId": "com.circlenote.standalone",
+  "applicationName": "CircleNote Android"
+}

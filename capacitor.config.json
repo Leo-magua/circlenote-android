@@ -1,0 +1,18 @@
+{
+  "appId": "com.circlenote.standalone",
+  "appName": "CircleNote Android",
+  "webDir": "www",
+  "backgroundColor": "#f5f1e9",
+  "loggingBehavior": "none",
+  "includePlugins": [],
+  "android": {
+    "backgroundColor": "#f5f1e9",
+    "webContentsDebuggingEnabled": false,
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT"
+    }
+  }
+}

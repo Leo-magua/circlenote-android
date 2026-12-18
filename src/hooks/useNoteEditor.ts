@@ -1,0 +1,128 @@
+import { checkProjectForPublish } from '../lib/projectProjection'
+import { projectPages } from './useProjectPages'
+import { isOfflineApp } from '../lib/nativeOffline'
+import { useEffect, useRef, useState } from 'react'
+import type { Connector, DemoNote } from '../data/demo'
+import { connectorBase, saveFile } from '../services/connectors'
+
+interface Draft { content: string; base: string; mtime?: number }
+
+export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion?:(content:string,format:string,expectedContent:string)=>Promise<{mtime:number}>, versionId?:string, startEditing = false, onProjectChange?:()=>void) {
+  const project = note.github
+  const target = {id: note.connectorId, name:note.path ?? ''}
+  const [sha,setSha] = useState(project?.draft?.base ?? project?.sha ?? '')
+  const [conflict] = useState(!!project?.draft && project.sha !== project.draft.base)
+  const pending = useRef(Promise.resolve())
+  const editable = Boolean(note.real && note.editable !== false && (connector || project) && (isOfflineApp ? ['.md', '.markdown', '.txt', '.html'] : ['.md', '.markdown', '.txt']).includes(note.ext ?? ''))
+  const draftKey = `circlenote.draft.v1:${connector ? connectorBase(connector) : ''}:${connector?.path}:${note.path}${versionId?'@'+versionId:''}`
+  const [initial] = useState(() => {
+    if (project) return {content:project.draft?.html ?? project.html, base:project.html, mtime:undefined}
+    if (editable) {
+      try {
+        const value = JSON.parse(localStorage.getItem(draftKey) ?? 'null')
+        if (value && typeof value.content === 'string' && typeof value.base === 'string' && (value.mtime === undefined || Number.isFinite(value.mtime))) return value as Draft
+      } catch { /* Unavailable or malformed storage falls back to the file. */ }
+    }
+    return { content: note.original, base: note.original, mtime: note.mtime }
+  })
+  const [draft, setDraft] = useState<Draft>(initial)
+  const [mode, setMode] = useState<'preview' | 'edit'>(startEditing || (!project && initial.content !== initial.base) ? 'edit' : 'preview')
+  const creationStarted = useRef(startEditing)
+  // The refreshed directory can mount a new default note before navigation arrives.
+  useEffect(() => {
+    if (startEditing && !creationStarted.current) { creationStarted.current = true; setMode('edit') }
+  }, [startEditing])
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState(initial.content !== initial.base ? '已恢复未保存草稿' : '')
+  const [error, setError] = useState('')
+  const busy = useRef(false)
+  const mounted = useRef(true)
+  const dirty = draft.content !== draft.base || (conflict && !!project?.draft)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const persist = (next: Draft, discard = false) => {
+    if (project) {
+      const changed = !discard && (next.content !== next.base || conflict)
+      const task = projectPages.stage({...target,base:sha,html:changed ? next.content : undefined})
+      pending.current = task
+      void task.then(()=>{
+        if (discard || changed !== dirty) onProjectChange?.()
+      }).catch(e=>{
+        if (mounted.current && pending.current === task) setError(e instanceof Error ? e.message : '草稿暂未保留，请勿退出。')
+      })
+      return true
+    }
+    try {
+      if (next.content === next.base) localStorage.removeItem(draftKey)
+      else localStorage.setItem(draftKey, JSON.stringify(next))
+      return true
+    } catch { return false }
+  }
+  const change = (content: string) => {
+    if (busy.current) return
+    const next = { ...draft, content }
+    setDraft(next)
+    setError(persist(next) ? '' : '浏览器无法保存草稿，请在离开前保存文件。')
+    setMessage(content !== next.base ? (project ? '草稿 · 尚未同步到 GitHub' : '未保存 · 草稿保留在此浏览器') : '')
+  }
+  const discard = async () => {
+    if (project) {
+      persist({...draft,content:draft.base},true)
+      try { await pending.current; return true } catch { return false }
+    }
+    const next = { ...draft, content: draft.base }
+    setDraft(next); setMessage('已撤销本次修改')
+    setError(persist(next) ? '' : '草稿缓存无法清除，请检查浏览器存储。')
+    return true
+  }
+  const save = async () => {
+    if (!editable || !dirty || busy.current) return
+    if (project) {
+      if (conflict) { setError('云端已变更。请复制要保留的修改，再通过更多操作放弃草稿并重新读取。'); return }
+      busy.current = true; setSaving(true); setError('')
+      try {
+        checkProjectForPublish(draft.base,draft.content)
+        await pending.current
+        const result = await projectPages.publish({...target,base:sha,html:draft.content})
+        if (!result.cancelled && result.sha) {
+          setDraft({content:draft.content,base:draft.content,mtime:undefined})
+          setSha(result.sha)
+          setMode('preview')
+          setMessage('已同步到 GitHub')
+          onProjectChange?.()
+        }
+      } catch (e) { setError(e instanceof Error ? e.message : '提交失败，草稿已保留。') }
+      finally { busy.current = false; setSaving(false) }
+      return
+    }
+    if (!connector) return
+    busy.current = true; setSaving(true); setError('')
+    const snapshot = draft
+    try {
+      const saved = await (saveVersion?saveVersion(snapshot.content,note.ext??'.html',snapshot.base):saveFile(connector, note, snapshot.content, snapshot.base, snapshot.mtime))
+      const next = { content: snapshot.content, base: snapshot.content, mtime: saved.mtime }
+      // A save can finish after switching notes. Keep any newer draft written
+      // by a newly mounted editor instead of clearing it with this snapshot.
+      let stored = true
+      try {
+        const cached = JSON.parse(localStorage.getItem(draftKey) ?? 'null') as Draft | null
+        if (cached && cached.base === snapshot.base && cached.content !== snapshot.content) {
+          stored = persist({ ...cached, base: snapshot.content, mtime: saved.mtime })
+        } else if (mounted.current || cached?.content === snapshot.content) stored = persist(next)
+      } catch { stored = false }
+      if (mounted.current) { setDraft(next); setMessage(saveVersion?'已保存为当前版本':'已保存到文件'); setError(stored ? '' : '文件已保存，但草稿缓存无法清除。') }
+    } catch (reason) {
+      if (mounted.current) setError(reason instanceof Error ? reason.message : '保存失败，草稿已保留。')
+    } finally {
+      busy.current = false
+      if (mounted.current) setSaving(false)
+    }
+  }
+  return { editable, sha, conflict, draft, mode, setMode, dirty, saving, message, error, change, discard, save }
+}

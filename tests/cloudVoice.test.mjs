@@ -1,0 +1,19 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {build} from 'esbuild'
+import {createRequire} from 'node:module'
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+const dir=mkdtempSync(join(tmpdir(),'cn-cloud-'))
+const result=await build({entryPoints:[fileURLToPath(new URL('../src/lib/cloudVoice.ts',import.meta.url))],bundle:true,platform:'node',format:'cjs',write:false,define:{'import.meta.env.VITE_CLOUD_VOICE':'"1"'},plugins:[{name:'native',setup(b){b.onResolve({filter:/^@capacitor\/core$/},()=>({path:'mock',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:`export const registerPlugin=()=>new Proxy({}, {get:(_,key)=>(...args)=>globalThis.cloudBridge[key](...args)});`}))}}]})
+const file=join(dir,'cloud.cjs');writeFileSync(file,result.outputFiles[0].contents);const api=createRequire(import.meta.url)(file);rmSync(dir,{recursive:true,force:true})
+const profile={provider:'stepfun',keyConfigured:true,model:'stepaudio-3-asr-max',hotwords:'CircleNote'}
+function setup(){globalThis.cloudBridge={getSettings:async()=>({active:'stepfun',profiles:{stepfun:profile}}),transcribe:async()=>({text:'识别结果'}),cancel:async()=>{}};globalThis.fetch=()=>{throw new Error('Must not use browser HTTP or local inference')}}
+test('missing credential fails before any audio leaves the app',async()=>{setup();let calls=0;cloudBridge.getSettings=async()=>({active:'stepfun',profiles:{stepfun:{...profile,keyConfigured:false}}});cloudBridge.transcribe=async()=>{calls++};await assert.rejects(api.cloudVoiceTranscribe(new Blob(['wav']),new AbortController().signal),/设置/);assert.equal(calls,0)})
+test('audio is submitted directly to configured provider and result stays unchanged',async()=>{setup();let request;cloudBridge.transcribe=async args=>{request=args;return {text:'不是 3.14 万，是 150 万。'}};const blob=new Blob([new Uint8Array([82,73,70,70,0,255])]);const result=await api.cloudVoiceTranscribe(blob,new AbortController().signal);assert.equal(result.text,'不是 3.14 万，是 150 万。');assert.equal(request.provider,'stepfun');assert.deepEqual(Buffer.from(request.audioBase64,'base64'),Buffer.from(await blob.arrayBuffer()));assert.ok(!('apiKey' in request))})
+test('already cancelled audio is never uploaded',async()=>{setup();let calls=0;cloudBridge.transcribe=async()=>{calls++};const controller=new AbortController();controller.abort();assert.equal(await api.cloudVoiceTranscribe(new Blob(['wav']),controller.signal),null);assert.equal(calls,0)})
+test('cancelling active call invokes native cancellation and discards late result',async()=>{setup();let finish,start,cancelled=0;const started=new Promise(r=>start=r);cloudBridge.transcribe=()=>{start();return new Promise(r=>finish=r)};cloudBridge.cancel=async()=>{cancelled++};const controller=new AbortController(),pending=api.cloudVoiceTranscribe(new Blob(['wav']),controller.signal);await started;controller.abort();finish({text:'must not insert'});assert.equal(await pending,null);assert.equal(cancelled,1)})
+test('service failure remains an error without fabricated text or offline fallback',async()=>{setup();cloudBridge.transcribe=async()=>{throw new Error('额度不足')};await assert.rejects(api.cloudVoiceTranscribe(new Blob(['wav']),new AbortController().signal),/额度不足/)})
+test('empty transcripts are rejected and legacy auth needs both fields',async()=>{setup();cloudBridge.transcribe=async()=>({text:' '});await assert.rejects(api.cloudVoiceTranscribe(new Blob(['wav']),new AbortController().signal),/文字/);assert.equal(api.cloudConfigured({provider:'volcengine',authMode:'appAccess',accessConfigured:true,appId:''}),false);assert.equal(api.cloudConfigured({provider:'volcengine',authMode:'appAccess',accessConfigured:true,appId:'123'}),true)})

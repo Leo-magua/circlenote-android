@@ -1,0 +1,62 @@
+# CircleNote Android
+
+一款可以圈选原文、批注和修改笔记的 Android 应用。支持本地 HTML、Markdown 和 TXT，提供文档历史、导入导出、PDF、GitHub 目录和内置 Hermes。手机端界面与 Android 工程都在这个仓库中。
+
+**应用 ID** 为 `com.circlenote.standalone`，支持 Android 7.0+ 的 ARM64 设备。首次启动使用独立存储，内置示例指南。GitHub、云目录、远程服务和模型账号均由使用者配置。
+
+## 快速构建
+
+准备 Node.js 22.18+、JDK 21、Android SDK 36（含 Build Tools）、Python 3.13 和 Git。设置 `JAVA_HOME` 和 `ANDROID_HOME`，确保 `python3`、`python3.13` 可用。如 Python 3.13 使用其他命令名，可将 `CIRCLENOTE_BUILD_PYTHON` 设置为其绝对路径。在 macOS 或 Linux 的项目根目录执行以下命令。
+
+```sh
+npm ci
+npm run hermes:prepare
+npm run apk
+```
+
+首次构建需要联网下载依赖。`hermes:prepare` 根据 [upstream.json](upstream.json) 恢复固定版本的 [Hermes Agent](https://github.com/NousResearch/hermes-agent)，同时保留上游许可。已有同一提交的干净本地检出时可使用 `npm run hermes:prepare -- --source /path/to/hermes-agent`。
+
+`npm run apk` 构建前端、同步 Capacitor、运行 Gradle 调试构建、Android lint 和 JVM 测试。成功后在 `artifacts/` 中生成调试 APK、SHA-256 和验证报告。`python3 scripts/verify_runtime.py` 可进一步检查打包的 Python 运行时、原生库依赖与测试结果，并刷新依赖清单。商用发布前需要另行配置 Android 正式签名。
+
+## 目录与调试
+
+| 目录 | 主要内容 |
+| --- | --- |
+| [src](src/) | React 阅读器、文件树、圈选批注、对话、编辑与设置 |
+| [android](android/) | Android 原生工程、Capacitor 插件、手机存储、GitHub 和签名更新 |
+| [原生插件](android/app/src/main/java/com/circlenote/standalone/) | 本地笔记、PDF、语音、Hermes 和 GitHub 桥接 |
+| [Python](android/app/src/main/python/) | 内置 Agent 适配与笔记工具 |
+| [scripts](scripts/) | 构建 APK、打包和校验界面更新 |
+| [tests](tests/) | 前端、Python 和模拟器测试 |
+
+`npm run dev` 启动浏览器预览。原生文件、语音与 Agent 功能需在 Android 上验证。`npm run build:hermes` 把 APK 所需的前端资源生成到 `www/`。
+
+```sh
+npm run lint
+npm test
+npm run test:mobile-python
+npm run build:hermes
+```
+
+## 数据与更新
+
+- 在「设置 → GitHub 目录」添加个人仓库、分支和目录。读取需要相应仓库的 Contents 读取权限，确认写回需要写入权限。编辑时使用本地草稿，提交前核对文件版本。
+- 远程服务仅支持 HTTPS。默认构建未设置知识库、服务器或 GitHub 更新仓库。无需配置这些服务即可使用本地笔记。
+- `.env.hermes` 仅包含三个构建开关。不要提交令牌、个人笔记、签名密钥、依赖目录和安装包。
+
+### 可选的签名界面更新
+
+普通构建无需私钥。自行维护分发时，在首次构建前生成自己的 P-256 密钥，把验证公钥编入 APK。保留并备份私钥，避免覆盖已有密钥。需要更换公钥时必须重新安装相应版本的 APK。
+
+```sh
+mkdir -p .private
+key=.private/circlenote-ui-p256.pem
+test ! -e "$key" && (umask 077 && openssl ecparam -name prime256v1 -genkey -noout -out "$key")
+openssl pkey -in "$key" -pubout -outform DER | openssl base64 -A > android/app/src/main/res/raw/ui_release_key.txt
+npm run apk
+npm run ui:package -- --revision 1
+```
+
+`artifacts/ui/` 中的签名 ZIP 可用于离线更新。后续修订号必须递增。更新包按原生版本号分开，当前版本号为 33。原生插件、权限和内置 Python 的变化需要重新构建 APK。
+
+如需使用 GitHub 分发，在编译 APK 和发布时均设置 `CIRCLENOTE_UI_REPO=owner/repository`，指向你自己的私有更新仓库。在已登录 GitHub CLI 的发布机运行 `npm run ui:deploy -- --shell 33 --github`。脚本校验签名后写入 `ui-updates` 分支并回读。可以使用 `--verify-github` 代替 `--github` 只做核验。也可以在手机设置中填写自己的 HTTPS 更新源。

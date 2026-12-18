@@ -1,0 +1,135 @@
+/* One fixed panel follows the visual viewport, including Android's keyboard. */
+.voice-input {
+  position: fixed;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  box-sizing: border-box;
+  pointer-events: none;
+  padding: 2px;
+}
+.voice-input-open { padding-top: 18px; }
+.voice-input .voice-preview {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-height: none;
+  min-height: 0;
+  flex: 0 1 auto;
+  margin: 0;
+  padding-bottom: 2px;
+  overflow: visible;
+  border-radius: 20px;
+  box-shadow: 0 12px 40px #30292224;
+}
+.voice-preview-status {
+  flex: none;
+  padding: 20px 14px 0;
+  color: var(--ink-soft);
+  font: 11px/1.5 var(--sans);
+}
+.voice-input .voice-preview-text {
+  min-height: 40px;
+  max-height: 240px;
+  padding: 22px 14px 12px;
+  border-radius: 8px;
+  font-size: 16px;
+  line-height: 1.7;
+  flex: 1 1 auto;
+}
+/* Tools straddle the bubble edge; they take no separate footer row. */
+.voice-preview-tools,
+.voice-preview-actions {
+  position: absolute;
+  z-index: 2;
+  top: -16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--paper-hi);
+  box-shadow: 0 3px 10px #30292212;
+}
+.voice-preview-tools { left: 10px; }
+.voice-preview-actions { right: 10px; }
+.voice-input .voice-preview-tools button,
+.voice-input .voice-preview-actions button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  padding: 0;
+}
+.voice-input .voice-preview-actions button:last-child { color: var(--accent); }
+.voice-input .voice-preview-tools button:hover:not(:disabled),
+.voice-input .voice-preview-actions button:hover:not(:disabled) { background: var(--paper-deep); }
+.voice-input .voice-preview[aria-busy=true] .voice-preview-text { padding-top: 8px; }
+.voice-input-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 60px;
+  flex: none;
+  padding-top: 0;
+  pointer-events: none;
+}
+.voice-input-recording .voice-input-controls { padding-top: 24px; }
+.voice-input .voice-btn-wrap { position: relative; inset: auto; z-index: 1; flex: none; }
+.voice-input .voice-fab {
+  width: 60px;
+  height: 60px;
+  border-radius: 24px;
+  pointer-events: auto;
+  transform: none;
+  transition: width .18s ease, background .18s ease, border-radius .18s ease;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.voice-input .voice-btn-listening .voice-fab { width: 96px; border-radius: 26px; }
+.voice-input .voice-fab:hover,.voice-input .voice-fab:active { transform: none; }
+.voice-input [data-direction=cancel] .voice-fab { background: #b33c34; }
+.voice-input [data-direction=up] .voice-fab { background: #416a59; }
+.voice-gesture-hint {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  white-space: nowrap;
+  font: 11px/1.5 var(--sans);
+  color: var(--ink-soft);
+  background: var(--paper-hi);
+  border-radius: 8px;
+  padding: 3px 7px;
+  pointer-events: none;
+}
+.voice-input button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.voice-input button:disabled { opacity: .4; }
+.voice-input-error {
+  color: #a43727;
+  background: var(--paper-hi);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font: 12px/1.5 var(--sans);
+  overflow: auto;
+  flex: 0 1 auto;
+  pointer-events: auto;
+}
+.voice-input-error button { margin-left: 8px; border: 0; background: none; color: inherit; text-decoration: underline; }
+.voice-wave { display: flex; align-items: center; gap: 4px; height: 28px; }
+.voice-wave i { width: 3px; height: 12px; border-radius: 2px; background: currentColor; animation: voice-wave .8s ease-in-out infinite alternate; }
+.voice-wave i:nth-child(2n) { animation-delay: -.4s; height: 24px; }
+.voice-wave i:nth-child(3) { animation-delay: -.2s; height: 18px; }
+@keyframes voice-wave { to { transform: scaleY(.45); } }
+@media (prefers-reduced-motion: reduce) {
+  .voice-input .voice-fab { transition: none; }
+  .voice-wave i { animation: none; }
+}

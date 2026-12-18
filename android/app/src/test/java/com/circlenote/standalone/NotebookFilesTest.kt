@@ -1,0 +1,14 @@
+package com.circlenote.standalone
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+class NotebookFilesTest {
+ private fun rejected(action:()->Unit) {try{action();fail("unexpected success")}catch(_:IllegalArgumentException){}}
+ @Test fun createsNotesAndNeverOverwritesExistingFiles(){val root=Files.createTempDirectory("cn-files").toFile();try{val s=NotebookFiles(root);assertTrue(s.create("folder/笔记.md","# 新笔记").getBoolean("saved"));rejected{s.create("folder/笔记.md","覆盖")};assertEquals("# 新笔记",File(root,"folder/笔记.md").readText())}finally{root.deleteRecursively()}}
+ @Test fun deletionMovesActualFileAndCanBeUndoneAfterReopening(){val root=Files.createTempDirectory("cn-files").toFile();try{val s=NotebookFiles(root);s.create("note.md","原文");val r=s.delete("note.md","原文");assertFalse(File(root,"note.md").exists());assertEquals("原文",File(root,".circlenote-trash/${r.getString("receipt")}/content").readText());NotebookFiles(root).restore(r.getString("receipt"));assertEquals("原文",File(root,"note.md").readText())}finally{root.deleteRecursively()}}
+ @Test fun staleDeletesAndRestoreNameCollisionsPreserveBothFiles(){val root=Files.createTempDirectory("cn-files").toFile();try{val s=NotebookFiles(root);s.create("note.txt","新内容");rejected{s.delete("note.txt","旧内容")};val r=s.delete("note.txt","新内容");s.create("note.txt","另一个文件");rejected{s.restore(r.getString("receipt"))};assertEquals("另一个文件",File(root,"note.txt").readText());assertTrue(File(root,".circlenote-trash/${r.getString("receipt")}/content").isFile)}finally{root.deleteRecursively()}}
+ @Test fun blocksTraversalHiddenFilesUnsupportedFormatsAndEscapingSymlinks(){val root=Files.createTempDirectory("cn-files").toFile();val outside=Files.createTempDirectory("cn-outside").toFile();try{val s=NotebookFiles(root);for(p in listOf("../oops.md","/oops.md","a/../oops.md",".hidden.md","file.exe","a\\b.md"))rejected{s.create(p,"内容")};Files.createSymbolicLink(File(root,"link").toPath(),outside.toPath());rejected{s.create("link/oops.md","内容")};assertFalse(File(outside,"oops.md").exists())}finally{root.deleteRecursively();outside.deleteRecursively()}}
+ @Test fun deletingArchivesHistorySoNewFilesDoNotInheritOldVersions(){val root=Files.createTempDirectory("cn-history-delete").toFile();try{val s=NotebookFiles(root);s.create("note.md","旧文件");val hash=java.security.MessageDigest.getInstance("SHA-256").digest("note.md".toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)};val book=File(root,".circlenote-history/$hash").apply{mkdirs()};File(book,"ledger.bin").writeText("旧历史");val old=s.delete("note.md","旧文件");assertFalse(book.exists());s.create("note.md","新文件");assertFalse(book.exists());s.delete("note.md","新文件");s.restore(old.getString("receipt"));assertEquals("旧文件",File(root,"note.md").readText());assertEquals("旧历史",File(book,"ledger.bin").readText())}finally{root.deleteRecursively()}}
+
+}
