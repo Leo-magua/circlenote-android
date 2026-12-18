@@ -55,7 +55,7 @@ export default function ResultTimeline({navigation,capture,notes,connectors,arti
       {!days.length&&<p className="paper-empty" role="status">{pending||loading?'正在读取项目进展…':'暂无阶段结果。已保存的笔记版本和项目脉络中的日期节点会显示在这里。'}</p>}
       {days.map(day=><section className="timeline-day" key={day}><h2><time dateTime={day}>{Number(day.slice(5,7))} 月 {Number(day.slice(8))} 日</time><small>{day.slice(0,4)}</small></h2>
         {filtered.filter(e=>e.day===day).map(e=><Link key={e.key} className="timeline-result" to={resultHref(e)} onClick={onOpen}>
-          <time>{e.time||'当日'}</time><div className="result-body"><small>{e.project} · {e.kind}</small><h3>{e.title}</h3>
+          <time>{e.time||'当日'}</time><div className="result-body"><small>{e.project}{e.project !== '笔记版本' && ' · ' + e.kind}</small><h3>{e.title}</h3>
           {e.summary&&<p>{e.summary}</p>}<span className="result-file"><FileText size={13}/>{e.note.path?.split('/').pop() || e.note.title}</span></div></Link>)}</section>)}
       {(error||sourceError)&&<p role="status" className="timeline-source-status">部分来源未连接 <button onClick={refresh}>重新读取</button></p>}
     </div>

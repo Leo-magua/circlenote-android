@@ -15,8 +15,8 @@ android {
         applicationId "com.circlenote.standalone"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 34
-        versionName "0.1.24-spatial"
+        versionCode 35
+        versionName "0.1.25-spatial"
         resValue "string", "ui_update_endpoint", System.getenv("CIRCLENOTE_UI_ENDPOINT") ?: ""
         buildConfigField "String", "UI_REPO", '"' + updateRepo + '"'
         ndk { abiFilters 'arm64-v8a' }

@@ -11,7 +11,7 @@ import { useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import { Link } from 'react-router'
-import { ChevronDown, ChevronRight, AlignLeft, CodeXml, Folder, Github, Search, Settings, Server, Smartphone, X, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, BookOpen, Folder, Github, Search, Settings, Server, Smartphone, X, MoreHorizontal, Trash2 } from 'lucide-react'
 import type { Connector, DemoNote } from '../data/demo'
 import type { SourceState } from '../services/connectors'
 
@@ -43,14 +43,35 @@ function TreeItem({ node, selectedId, searching, onSelect, onDelete }: { node: D
   const [open, setOpen] = useState(() => containsNote(node, selectedId))
   const note = node.note
   if (note) {
-    const type = note.ext === '.html' ? 'html' : note.ext === '.md' || note.ext === '.markdown' ? 'md' : 'text'
-    const contents = <><i className={`file-sheet sheet-${type}`} aria-hidden>
-      {type === 'html' ? <CodeXml size={17}/> : <AlignLeft size={15}/>}
-    </i><span><span className="tree-filename">{node.name}</span>
-      <small>{note.updated}<span className="tree-note-type">{note.ext?.slice(1).toUpperCase()}</span></small></span></>
+    const ext = note.ext && node.name.toLowerCase().endsWith(note.ext.toLowerCase())
+      ? node.name.slice(-note.ext.length) : ''
+    const name = node.name.slice(0, node.name.length - ext.length) || node.name
+    const href = '/note/' + encodeURIComponent(note.id)
+    const current = selectedId === note.id
     return <li><div className="tree-file-row">
-      <Link to={`/note/${encodeURIComponent(note.id)}`} onClick={onSelect} className={`tree-file ${selectedId === note.id ? 'tree-file-active' : ''}`} aria-current={selectedId === note.id ? 'page' : undefined}>{contents}</Link>
-      {onDelete && <button className="icon-button tree-delete" aria-label={`删除笔记 ${node.name}`} title="删除笔记" onClick={()=>onDelete(note)}><Trash2 size={15}/></button>}
+      <Link to={href} onClick={onSelect} title={node.name}
+        className={current ? 'tree-file tree-file-active' : 'tree-file'} aria-current={current ? 'page' : undefined}>
+        <i className="file-sheet" data-format={note.ext?.toLowerCase()} aria-hidden><i/></i>
+        <span>
+          <span className="tree-filename">{name}{name !== node.name && <span aria-hidden className="sr-only">{ext}</span>}</span>
+          <small>{note.updated}{note.ext && <span className="tree-note-type">{note.ext.toLowerCase() === '.markdown' ? 'MD' : note.ext.slice(1).toUpperCase()}</span>}</small>
+        </span>
+      </Link>
+      {onDelete && <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger asChild>
+          <button className="icon-button file-actions" aria-label={`笔记操作 ${node.name}`}><MoreHorizontal size={18}/></button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className="reader-menu" align="end" sideOffset={4}>
+            <DropdownMenu.Item asChild>
+              <Link className="reader-menu-item" to={href} onClick={onSelect}><BookOpen size={16}/>打开笔记</Link>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className="reader-menu-item destructive" onSelect={()=>onDelete(note)}>
+              <Trash2 size={16}/>删除笔记
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>}
     </div></li>
   }
   const expanded = searching || open

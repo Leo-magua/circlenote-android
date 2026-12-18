@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { RefreshCw, Settings } from 'lucide-react'
 import { useUpdateStatus } from '../hooks/useUiUpdates'
-import orbit from './orbit.svg'
 
 export function BrowseHeader({ refresh, label, busy, children }: {
   refresh: () => void; label: string; busy: boolean; children?: ReactNode
@@ -10,9 +9,9 @@ export function BrowseHeader({ refresh, label, busy, children }: {
   const { status } = useUpdateStatus()
   return <header className="directory-head">
     <div className="browse-brand">
-      <svg aria-hidden width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
-        <path d="M21 10a9.5 9.5 0 1 1-7-7" strokeWidth="3.2"/>
-        <path d="m10 14 1.5-4L20 1.5a1.8 1.8 0 0 1 2.5 2.6L14 12.5Z" fill="currentColor" strokeLinejoin="round"/>
+      <svg aria-hidden width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M3 5.5 12 2v17l-9 3.5z"/>
+        <path d="M14 2.4 21 5v16.8l-7-2.6z" opacity=".52"/>
       </svg>
       CircleNote
     </div>
@@ -29,8 +28,8 @@ export function BrowseHeader({ refresh, label, busy, children }: {
 
 export function BrowseTitle({ title, children }: { title: string; children: ReactNode }) {
   return <div className="browse-title">
-    <div><h1>{title}</h1><p>{children}</p></div>
-    <img src={orbit} alt="" draggable={false}/>
+    <h1>{title}</h1>
+    <p>{children}</p>
   </div>
 }
 

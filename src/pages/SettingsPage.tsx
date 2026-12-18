@@ -43,7 +43,7 @@ export default function SettingsPage({ connectors,onSave,onRefresh }: {connector
       </details>}
       {isOfflineApp && !isCloudVoiceApp && <p className="source-path">离线语音：CogniHub 同款 sherpa-onnx + SenseVoice int8。首次识别需要加载模型；录音不上传。Hermes / Codex 通过上方 AI 服务连接访问 Mac Mini。</p>}
       {isHermesApp && <><h2 className="group-label">关于 CircleNote</h2><UiUpdates/></>}
-      <p className="demo-footnote">{isHermesApp ? 'CircleNote Android · 0.1.24 Spatial' : isCloudVoiceApp ? 'CircleNote 云语音 · 0.3.4' : isOfflineApp ? 'CircleNote 离线 · 0.2.4' : 'CircleNote · 页面结构预览'}<br />{isHermesApp ? '本地笔记可断网使用；内置 Hermes 通过云模型 Key 运行，语音和推理需联网。' : isCloudVoiceApp ? '本地笔记可断网使用；语音与远程 AI 需联网。' : isOfflineApp ? '页面与 ASR 已内置，本地笔记可断网使用；远程来源需要联网。卸载前请导出本地数据。' : '连接器配置保存在当前浏览器'}</p>
+      <p className="demo-footnote">{isHermesApp ? 'CircleNote Android · 0.1.25 Spatial' : isCloudVoiceApp ? 'CircleNote 云语音 · 0.3.4' : isOfflineApp ? 'CircleNote 离线 · 0.2.4' : 'CircleNote · 页面结构预览'}<br />{isHermesApp ? '本地笔记可断网使用；内置 Hermes 通过云模型 Key 运行，语音和推理需联网。' : isCloudVoiceApp ? '本地笔记可断网使用；语音与远程 AI 需联网。' : isOfflineApp ? '页面与 ASR 已内置，本地笔记可断网使用；远程来源需要联网。卸载前请导出本地数据。' : '连接器配置保存在当前浏览器'}</p>
     </div>
   </section>
 }
