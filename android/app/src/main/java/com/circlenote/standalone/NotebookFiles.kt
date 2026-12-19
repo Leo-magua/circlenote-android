@@ -37,6 +37,7 @@ class NotebookFiles(private val root: File) {
         val oldHistory=history(path);val backupHistory=File(trash,"history")
         if(oldHistory.exists())require(oldHistory.renameTo(backupHistory)) { "历史备份失败，未删除文件" }
         if(!target.renameTo(File(trash,"content"))){if(backupHistory.exists())check(backupHistory.renameTo(oldHistory));throw IllegalArgumentException("删除失败，原文件保留") }
+        PhoneBridgeService.deleted(target)
         JSONObject().put("deleted", true).put("receipt", id).put("path", path)
     }
     fun restore(receipt: String): JSONObject = synchronized(lock) {

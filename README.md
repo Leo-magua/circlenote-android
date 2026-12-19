@@ -4,11 +4,15 @@
 
 **应用 ID** 为 `com.circlenote.standalone`，支持 Android 7.0+ 的 ARM64 设备。首次启动使用独立存储，内置示例指南。GitHub、云目录、远程服务和模型账号均由使用者配置。
 
+## 手机笔记供 Mac Agent 读取
+
+0.1.26 增加可选的单篇只读连接。在本地笔记的「更多操作 → 连接 Mac Agent」授权，从「设置 → Mac Agent 只读连接」管理。默认关闭。需要安装新版 APK 并配置 HTTPS 中转。详见[复现步骤、权限边界与 IPv6 直连后续计划](docs/phone-agent.md)。
+
 ## Spatial 界面预览
 
 分支 `design/spatial-glass` 使用暖白目录、纸张缩略图、浮动导航和单行阅读工具栏。界面样式在 [spatial.css](src/spatial.css)，目录和时间轴共用 [BrowseChrome](src/components/BrowseChrome.tsx)。阅读器保留原文排版，GitHub 同步操作在右上角的更多菜单中。
 
-此分支的调试包沿用独立版应用 ID，版本为 `0.1.25-spatial`。在已安装同签名独立版的设备上会覆盖升级，建议用模拟器或测试设备体验。新手指南只在初始化时写入。构建前端后，使用本机的 Playwright 和 Chromium 运行 `node tests/spatial.browser.mjs`，以示例数据检查手机及分栏样式，截图保存在 `artifacts/spatial/`。
+此分支的调试包沿用独立版应用 ID，版本为 `0.1.26-spatial`。在已安装同签名独立版的设备上会覆盖升级，建议用模拟器或测试设备体验。新手指南只在初始化时写入。构建前端后，使用本机的 Playwright 和 Chromium 运行 `node tests/spatial.browser.mjs`，以示例数据检查手机及分栏样式，截图保存在 `artifacts/spatial/`。
 
 ## 快速构建
 
@@ -63,6 +67,6 @@ npm run apk
 npm run ui:package -- --revision 1
 ```
 
-`artifacts/ui/` 中的签名 ZIP 可用于离线更新。后续修订号必须递增。更新包按原生版本号分开，当前版本号为 33。原生插件、权限和内置 Python 的变化需要重新构建 APK。
+`artifacts/ui/` 中的签名 ZIP 可用于离线更新。后续修订号必须递增。更新包按原生版本号分开，当前版本号为 36。原生插件、权限和内置 Python 的变化需要重新构建 APK。
 
-如需使用 GitHub 分发，在编译 APK 和发布时均设置 `CIRCLENOTE_UI_REPO=owner/repository`，指向你自己的私有更新仓库。在已登录 GitHub CLI 的发布机运行 `npm run ui:deploy -- --shell 35 --github`。脚本校验签名后写入 `ui-updates` 分支并回读。可以使用 `--verify-github` 代替 `--github` 只做核验。也可以在手机设置中填写自己的 HTTPS 更新源。
+如需使用 GitHub 分发，在编译 APK 和发布时均设置 `CIRCLENOTE_UI_REPO=owner/repository`，指向你自己的私有更新仓库。在已登录 GitHub CLI 的发布机运行 `npm run ui:deploy -- --shell 36 --github`。脚本校验签名后写入 `ui-updates` 分支并回读。可以使用 `--verify-github` 代替 `--github` 只做核验。也可以在手机设置中填写自己的 HTTPS 更新源。

@@ -19,7 +19,7 @@ import java.util.UUID
 /** App-private notebooks. SAF imports are copies; writes never alter the selected source. */
 @CapacitorPlugin(name = "LocalNotebook")
 class LocalNotebookPlugin : Plugin() {
-    private val lock = Any()
+    private val lock = NotebookFiles.lock
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val extensions = setOf("md", "markdown", "txt", "html", "png", "jpg", "jpeg", "gif", "webp", "svg", "css", "woff", "woff2")
     private val noteExtensions = setOf("md", "markdown", "txt", "html")
