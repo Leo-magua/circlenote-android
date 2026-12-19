@@ -34,7 +34,7 @@ internal fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").dig
     .joinToString("") { "%02x".format(it) }
 
 /** The signature covers the exact UTF-8 payload, including the platform and every asset. */
-internal fun verifyRelease(raw: ByteArray, shell: Int, publicKey: ByteArray, decode: (String) -> ByteArray): UiRelease {
+internal fun verifiedPayload(raw: ByteArray, publicKey: ByteArray, decode: (String) -> ByteArray): JSONObject {
     require(raw.size <= MAX_MANIFEST)
     val envelope = JSONObject(String(raw, Charsets.UTF_8))
     val payload = envelope.getString("payload")
@@ -42,7 +42,11 @@ internal fun verifyRelease(raw: ByteArray, shell: Int, publicKey: ByteArray, dec
     verifier.initVerify(KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(publicKey)))
     verifier.update(payload.toByteArray())
     require(verifier.verify(decode(envelope.getString("signature")))) { "更新签名无效" }
-    val meta = JSONObject(payload)
+    return JSONObject(payload)
+}
+
+internal fun verifyRelease(raw: ByteArray, shell: Int, publicKey: ByteArray, decode: (String) -> ByteArray): UiRelease {
+    val meta = verifiedPayload(raw, publicKey, decode)
     require(meta.getString("channel") == "com.circlenote.standalone/ui-v1" && meta.getInt("shell") == shell) {
         "当前安装包不支持此更新"
     }

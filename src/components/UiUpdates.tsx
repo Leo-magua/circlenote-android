@@ -7,6 +7,7 @@ export default function UiUpdates() {
   const {status, unavailable} = useUpdateStatus()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   if (!supportsUpdates) return null
   async function github(remove = false) {
     if (remove && !window.confirm('清除更新专用令牌？已连接的 GitHub 目录不受影响。')) return
@@ -20,11 +21,21 @@ export default function UiUpdates() {
     } catch (err) { setMessage(err instanceof Error ? err.message : '授权失败，请重试。') }
     finally { setBusy(false) }
   }
+  async function install(version:number) {
+    setDownloading(true)
+    setBusy(true)
+    setMessage('')
+    try {
+      const result = await updater.installApk({version})
+      setMessage(result.permission ? '允许此来源后，返回这里再点一次「下载并安装」。' : '请在系统安装器中确认更新。')
+    } catch (err) { setMessage(err instanceof Error ? err.message : '安装失败，请重试。') }
+    finally { setDownloading(false); setBusy(false) }
+  }
   async function check() {
     const next = await checkUpdates()
-    if (next.pending || next.failed) return
-    setMessage(!next.configured ? '仅检查了本机文件，可在更新来源中配置远程更新。'
-      : next.lastSource === 'mirror' ? '已检查备用更新源，暂无新版本。' : '已检查 GitHub，暂无新版本。')
+    if (next.pending || next.failed || next.apkCode) return
+    setMessage(!next.configured ? '已检查本机文件。可在更新来源中配置远程更新。'
+      : next.apkError ? '已检查界面更新，暂时无法检查安装包。' : '已是最新版本。')
   }
   async function setup(base?:string) {
     setBusy(true)
@@ -34,7 +45,7 @@ export default function UiUpdates() {
       reportUpdateStatus(result)
       if (base !== undefined) {
         if (result.configured) await check()
-        else setMessage('已清空备用地址。')
+        else setMessage('已清空自定义地址。')
       } else if (!result.cancelled && !result.pending) setMessage('该修订已使用或已有更新版本。')
     } catch (err) {
       setMessage(err instanceof Error ? err.message : '更新配置失败')
@@ -55,28 +66,35 @@ export default function UiUpdates() {
     }
     finally { setBusy(false) }
   }
-  return <section className="cn-updates" aria-label="界面更新">
-    <div><span><strong>界面更新</strong>
+  return <section className="cn-updates" aria-label="应用更新">
+    <div><span><strong>应用更新</strong>
       <small>{unavailable ? '无法读取更新状态' : !status ? '检查版本…' : status.active ? '当前修订 '+status.active : '正在使用安装包内置界面'}</small>
     </span>
     {status && <button disabled={busy} onClick={() => void run(false)}>
-      <RefreshCw size={14}/>{busy ? '检查中…' : '检查更新'}</button>}</div>
-    {status?.githubRepo && <small>GitHub · {status.githubRepo}
-      {status.last > 0 && <br/>}
-      {status.last > 0 && (status.lastSource === 'mirror' ? '备用源检查于 ' : '上次检查 ' )+new Date(status.last).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small>}
-    {status?.githubRepo && <small>{status.githubNotice || (status.lastSource === 'github' ? '已连接 GitHub，自动下载界面更新。' : '将尝试使用已有 GitHub 授权。')}</small>}
-    {status?.lastSource === 'mirror' && status.githubNotice && <small>上次使用备用源。连接 GitHub 后可直接通过互联网更新。</small>}
-    {!!status?.active && !status.pending && <small>已校验并应用修订 {status.active}，上次更新下载了 {status.fetched} 个文件，共 {(status.size / 1024).toFixed(1)} KB。</small>}
-    {status?.githubRepo && (!status.githubCredential || status.githubNotice) && <button disabled={busy} onClick={()=>void github()}>连接 GitHub 更新</button>}
-    {!!status?.pending && <div className="cn-pending"><span>修订 {status.pending} 已下载
-      <small>更新 {status.fetched}/{status.total} 个文件 · {(status.size / 1024).toFixed(1)} KB</small>
+      <RefreshCw size={14}/>{busy && !downloading ? '检查中…' : '检查更新'}</button>}</div>
+    {status && <small>{status.lastSource === 'github' ? 'GitHub' : status.lastSource === 'mirror' ? '自定义更新源'
+      : status.cloud ? '阿里云' : status.endpoint ? '自定义更新源' : status.githubCredential ? 'GitHub' : '本机文件'}
+      {status.last > 0 && ' · 上次检查 '+new Date(status.last).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small>}
+    {status?.cloud && !status.apkCode && !status.pending && !status.apkError &&
+      <small>打开应用时自动接收版本通知，无需开启笔记连接。</small>}
+    {!!status?.apkCode && <div className="cn-pending"><span>新版本 {status.apkName}
+      <small>{(status.apkBytes/1048576).toFixed(1)} MB · 需系统确认</small>
+    </span><button disabled={busy} onClick={() => void install(status.apkCode)}>{downloading ? '下载并校验中…' : '下载并安装'}</button></div>}
+    {downloading && <small role="status">正在通过网络下载安装包，请保持应用在前台。完成校验后会打开系统安装器。</small>}
+    {status?.apkError && <small>暂时无法获取最新安装包信息。</small>}
+    {!!status?.active && !status.pending && <small>已验证签名 · 复用 {status.total - status.fetched} 个本地文件，下载 {(status.size / 1024).toFixed(1)} KB。</small>}
+    {!!status?.pending && <div className="cn-pending"><span>界面修订 {status.pending} 已就绪
+      <small>仅下载 {status.fetched}/{status.total} 个文件 · {(status.size / 1024).toFixed(1)} KB</small>
     </span><button disabled={busy} onClick={() => void run(true)}>立即生效</button></div>}
     {!!status?.failed && !status.pending && <small>修订 {status.failed} 启动失败，已回退至可用版本。</small>}
+    {message && (!status?.pending || !!status.apkCode) && <small role="status">{message}</small>}
     {status && <details><summary>更新来源与离线导入</summary>
-      {status.githubRepo && <small>仅需更新仓库的 Contents 读取权限。专用令牌仅在手机加密保存。</small>}
+      {status.cloud && <small>默认通过阿里云检查更新，无需连接笔记或授权 GitHub。</small>}
+      {status.githubRepo && <small>备用源 GitHub · {status.githubRepo}，仅需 Contents 读取权限。{status.githubNotice}</small>}
+      {status.githubRepo && (!status.githubCredential || status.githubNotice) && <button disabled={busy} onClick={()=>void github()}>连接 GitHub 更新</button>}
       {status.githubCredential && !status.githubNotice && <button disabled={busy} onClick={()=>void github()}>{status.dedicated?'更换更新令牌':'使用单独的只读令牌'}</button>}
       {status.dedicated && <button disabled={busy} onClick={()=>void github(true)}>清除更新专用令牌</button>}
-      <small>可填写提供签名更新的 HTTPS 服务地址。</small>
+      <small>可指定优先检查的 HTTPS 界面更新地址，留空恢复默认。</small>
       <form key={status.endpoint} onSubmit={event => {
         event.preventDefault()
         void setup(String(new FormData(event.currentTarget).get('base') || ''))
@@ -87,6 +105,5 @@ export default function UiUpdates() {
       <small>只接受 CircleNote 签名的更新。</small>
       <button disabled={busy} onClick={() => void setup()}>导入离线更新包</button>
     </details>}
-    {message && !status?.pending && <small role="status">{message}</small>}
   </section>
 }

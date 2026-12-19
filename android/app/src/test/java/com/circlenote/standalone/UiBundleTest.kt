@@ -34,6 +34,25 @@ class UiBundleTest {
         GZIPOutputStream(stream).use { it.write(bytes) }
     }.toByteArray()
 
+    @Test fun apkRequiresMatchingSignedChannelSizeAndHash() {
+        val pkg = "com.circlenote.standalone"
+        fun apk(channel:String=pkg+"/apk-v1", size:Long=1024, hash:String=sha256(js)): ByteArray {
+            val payload = JSONObject().put("channel",channel).put("versionCode",37)
+                .put("versionName","0.1.27").put("bytes",size).put("sha256",hash).toString()
+            val signature = Signature.getInstance("SHA256withECDSA").run {
+                initSign(keys.private); update(payload.toByteArray()); sign()
+            }
+            return JSONObject().put("payload",payload).put("signature",Base64.getEncoder().encodeToString(signature))
+                .toString().toByteArray()
+        }
+        fun parse(raw:ByteArray) = verifyApkRelease(raw, pkg, keys.public.encoded) { Base64.getDecoder().decode(it) }
+        assertEquals(37L, parse(apk()).version)
+        for (bad in listOf(signed(), apk("other/apk-v1"), apk(size=160000001L), apk(hash="../file"),
+            String(apk()).replace("0.1.27","0.1.28").toByteArray())) {
+            assertThrows(IllegalArgumentException::class.java) { parse(bad) }
+        }
+    }
+
     @Test fun fileLevelDelta() {
         val dir = File(tmp.root,"trial")
         val transfer = assembleUi(verify(signed()),dir,{ if(it.path=="index.html") index else null }) {

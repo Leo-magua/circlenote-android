@@ -20,7 +20,7 @@ export function BrowseHeader({ refresh, label, busy, children }: {
       <button className="icon-button" onClick={refresh} aria-label={label} aria-busy={busy}><RefreshCw size={17}/></button>
       <Link className="icon-button" to="/settings" aria-label="设置">
         <Settings size={19}/>
-        {!!status?.pending && <span className="update-dot" role="status" aria-label="界面更新已下载"/>}
+        {!!(status?.pending || status?.apkCode) && <span className="update-dot" role="status" aria-label="有可用更新"/>}
       </Link>
     </div>
   </header>

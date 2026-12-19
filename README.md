@@ -4,6 +4,15 @@
 
 **应用 ID** 为 `com.circlenote.standalone`，支持 Android 7.0+ 的 ARM64 设备。首次启动使用独立存储，内置示例指南。GitHub、云目录、远程服务和模型账号均由使用者配置。
 
+## 应用更新
+
+0.1.27（versionCode 37）新增可选的云端分发。已有 0.1.26 的设备先用同包名、同签名的新版 APK 覆盖安装一次。在「设置 → 应用更新」检查。手机前台通过独立的 WSS 连接接收版本变动提示，随后用 HTTPS 验签、下载差异文件。离线时仍可使用本地笔记。应用关闭时不保持更新连接。更新无需授权读取笔记。
+
+- 发布机在构建时通过 `CIRCLENOTE_UPDATE_FEED` 指定本版本的 HTTPS 分发根地址。个人安装包的地址可以从 APK 中提取，仅能下载该版本的发布文件。不要将个人构建、分发地址或密钥提交到仓库。未设置时不启用云端通知和整包更新。
+- 界面修订按原生版本号隔离。自定义 HTTPS 界面地址优先，留空使用内置分发地址。网络访问失败时可使用已配置并有授权的 GitHub 更新源。签名验证失败时停止。仍支持手动导入签名 ZIP。
+- 完整 APK 使用单独的签名清单，仅从内置分发地址获取。点击「下载并安装」后，如系统要求允许安装应用，按提示授权并回到本页再次点击。保持应用在前台，校验后在系统安装器确认。无需卸载旧版。
+- 发布脚本和服务部署说明位于独立的 circlenote-phone-bridge 工程的 `updates/README.md`。
+
 ## 手机笔记供 Mac Agent 读取
 
 0.1.26 增加可选的单篇只读连接。在本地笔记的「更多操作 → 连接 Mac Agent」授权，从「设置 → Mac Agent 只读连接」管理。默认关闭。需要安装新版 APK 并配置 HTTPS 中转。详见[复现步骤、权限边界与 IPv6 直连后续计划](docs/phone-agent.md)。
@@ -12,7 +21,7 @@
 
 分支 `design/spatial-glass` 使用暖白目录、纸张缩略图、浮动导航和单行阅读工具栏。界面样式在 [spatial.css](src/spatial.css)，目录和时间轴共用 [BrowseChrome](src/components/BrowseChrome.tsx)。阅读器保留原文排版，GitHub 同步操作在右上角的更多菜单中。
 
-此分支的调试包沿用独立版应用 ID，版本为 `0.1.26-spatial`。在已安装同签名独立版的设备上会覆盖升级，建议用模拟器或测试设备体验。新手指南只在初始化时写入。构建前端后，使用本机的 Playwright 和 Chromium 运行 `node tests/spatial.browser.mjs`，以示例数据检查手机及分栏样式，截图保存在 `artifacts/spatial/`。
+此分支的调试包沿用独立版应用 ID，版本为 `0.1.27-spatial`。在已安装同签名独立版的设备上会覆盖升级，建议用模拟器或测试设备体验。新手指南只在初始化时写入。构建前端后，使用本机的 Playwright 和 Chromium 运行 `node tests/spatial.browser.mjs`，以示例数据检查手机及分栏样式，截图保存在 `artifacts/spatial/`。
 
 ## 快速构建
 
@@ -67,6 +76,6 @@ npm run apk
 npm run ui:package -- --revision 1
 ```
 
-`artifacts/ui/` 中的签名 ZIP 可用于离线更新。后续修订号必须递增。更新包按原生版本号分开，当前版本号为 36。原生插件、权限和内置 Python 的变化需要重新构建 APK。
+`artifacts/ui/` 中的签名 ZIP 可用于离线更新。后续修订号必须递增。更新包按原生版本号分开，当前版本号为 37。原生插件、权限和内置 Python 的变化需要重新构建 APK。
 
-如需使用 GitHub 分发，在编译 APK 和发布时均设置 `CIRCLENOTE_UI_REPO=owner/repository`，指向你自己的私有更新仓库。在已登录 GitHub CLI 的发布机运行 `npm run ui:deploy -- --shell 36 --github`。脚本校验签名后写入 `ui-updates` 分支并回读。可以使用 `--verify-github` 代替 `--github` 只做核验。也可以在手机设置中填写自己的 HTTPS 更新源。
+如需使用 GitHub 分发，在编译 APK 和发布时均设置 `CIRCLENOTE_UI_REPO=owner/repository`，指向你自己的私有更新仓库。在已登录 GitHub CLI 的发布机运行 `npm run ui:deploy -- --shell 37 --github`。脚本校验签名后写入 `ui-updates` 分支并回读。可以使用 `--verify-github` 代替 `--github` 只做核验。也可以在手机设置中填写自己的 HTTPS 更新源。

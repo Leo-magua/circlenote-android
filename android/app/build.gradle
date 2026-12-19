@@ -15,8 +15,9 @@ android {
         applicationId "com.circlenote.standalone"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 36
-        versionName "0.1.26-spatial"
+        versionCode 37
+        versionName "0.1.27-spatial"
+        resValue "string", "app_update_feed", System.getenv("CIRCLENOTE_UPDATE_FEED") ?: ""
         resValue "string", "phone_relay", System.getenv("CIRCLENOTE_RELAY") ?: ""
         resValue "string", "ui_update_endpoint", System.getenv("CIRCLENOTE_UI_ENDPOINT") ?: ""
         buildConfigField "String", "UI_REPO", '"' + updateRepo + '"'

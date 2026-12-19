@@ -13,8 +13,6 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 
 /** State is scoped to the native APK. A trial is consumed before WebView starts. */
@@ -35,6 +33,8 @@ class UiUpdates(context: Context) {
         }
     }
     private val defaultEndpoint = app.getString(R.string.ui_update_endpoint).trimEnd('/')
+    internal val native = AppUpdate(app, app.getString(R.string.app_update_feed).trimEnd('/'), shell)
+    internal val eventsUrl get() = native.base + "/events/$shell"
     private val endpoint get() = sourcePrefs.getString("endpoint", null) ?: defaultEndpoint
     internal fun setEndpoint(value: String) {
         val base = value.trim().trimEnd('/')
@@ -89,24 +89,13 @@ class UiUpdates(context: Context) {
         JSObject().put("active", current()).put("pending", pending())
             .put("failed", state.getLong("failed", 0)).put("last", state.getLong("checked", 0))
             .put("fetched", state.getInt("fetched", 0)).put("size", state.getInt("size", 0))
-            .put("total", state.getInt("total", 0)).put("configured", hasCredential || endpoint.isNotEmpty()).put("endpoint", endpoint)
+            .put("total", state.getInt("total", 0)).put("configured", hasCredential || endpoint.isNotEmpty() || native.base.isNotEmpty()).put("endpoint", endpoint)
+            .put("cloud", native.base.isNotEmpty()).put("apkError", native.unavailable)
+            .put("apkName", native.available?.label ?: "").put("apkCode", native.available?.version ?: 0)
+            .put("apkBytes", native.available?.bytes ?: 0)
             .put("githubRepo", UI_REPO).put("githubCredential", hasCredential).put("dedicated", updateToken.connected)
             .put("lastSource", state.getString("lastSource", ""))
-            .put("githubNotice", if (UI_REPO.isEmpty()) "" else if (hasCredential) state.getString("githubNotice", "") else "请连接 GitHub 更新，授权读取 $UI_REPO。")
-    }
-    private fun fetch(name: String, limit: Int): ByteArray {
-        require(endpoint.startsWith("https://")) { "此安装包尚未设置更新服务" }
-        val conn = URL("$endpoint/$shell/$name").openConnection() as HttpURLConnection
-        try {
-            conn.connectTimeout = 8000
-            conn.readTimeout = 15000
-            conn.instanceFollowRedirects = false
-            conn.useCaches = false
-            conn.setRequestProperty("Accept-Encoding", "identity")
-            conn.setRequestProperty("Cache-Control", "no-cache")
-            if (conn.responseCode != 200) throw java.io.IOException("HTTP ${conn.responseCode}")
-            return conn.inputStream.bounded(limit)
-        } finally { conn.disconnect() }
+            .put("githubNotice", if (hasCredential) state.getString("githubNotice", "") else "")
     }
     /** USB delivery uses the same signed package and never trusts the transport. */
     fun checkNow(localOnly: Boolean) {
@@ -120,7 +109,25 @@ class UiUpdates(context: Context) {
             }
         }
         if (localOnly) return
+        native.check(key)
+        var failed: Exception? = null
+        val sources = listOf(endpoint to "mirror", native.base to "cloud")
+        for ((base, type) in sources) {
+            if (base.isBlank()) continue
+            try {
+                val raw = downloadUpdate(base, "$shell/latest.json") { it.bounded(MAX_MANIFEST) }
+                stageUpdate(raw) { hash ->
+                    downloadUpdate(base, "$shell/$hash.bin") { it.bounded(MAX_UI_FILE + 65536) }
+                }
+                state.edit().putString("lastSource", type).remove("githubNotice").apply()
+                return
+            } catch (e: java.io.IOException) {
+                failed = e
+            }
+        }
+        // Network failures can fall back. Invalid signatures must surface to the user.
         val candidates = mutableListOf<(String) -> ByteArray>()
+        if (UI_REPO.isBlank()) { failed?.let { throw it }; return }
         if (updateToken.connected) candidates.add { githubUi(shell, it, updateToken.token()) }
         else projectCredentials().forEach { store -> candidates.add { store.updateFile(shell, it) } }
         var notice = "请授权读取 $UI_REPO。"
@@ -140,12 +147,8 @@ class UiUpdates(context: Context) {
             }
         }
         state.edit().putString("githubNotice", notice).apply()
-        if (endpoint.isNotEmpty()) {
-            stageUpdate(fetch("latest.json", MAX_MANIFEST)) { hash ->
-                fetch("$hash.bin", MAX_UI_FILE + 65536)
-            }
-            state.edit().putString("lastSource", "mirror").apply()
-        } else if (candidates.isNotEmpty()) throw ProjectFailure(notice)
+        if (candidates.isNotEmpty()) throw ProjectFailure(notice)
+        failed?.let { throw it }
     }
 
     private fun stageGitHub(download: (String) -> ByteArray) {
@@ -226,11 +229,62 @@ class UiUpdates(context: Context) {
 @CapacitorPlugin(name = "UiUpdates")
 class UiUpdatesPlugin : Plugin() {
     private val host get() = activity as MainActivity
+    private var events: UpdateEvents? = null
+    private var foreground = false
+    override fun handleOnResume() {
+        foreground = true
+        events?.start()
+    }
+    override fun handleOnPause() {
+        foreground = false
+        events?.stop()
+    }
+    override fun handleOnDestroy() {
+        foreground = false
+        events?.stop()
+        events = null
+    }
+    @PluginMethod fun installApk(call: PluginCall) {
+        val owner = host
+        val version = call.getInt("version")?.toLong() ?: 0L
+        val apk = owner.updates.native
+        owner.runOnUiThread {
+            if (!foreground || apk.available?.version != version) {
+                call.reject("请重新检查版本。")
+                return@runOnUiThread
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !owner.packageManager.canRequestPackageInstalls()) {
+                try {
+                    owner.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:" + owner.packageName)))
+                    call.resolve(JSObject().put("permission", true))
+                } catch (_: Exception) { call.reject("请在系统设置中允许 CircleNote 安装应用。") }
+                return@runOnUiThread
+            }
+            UiUpdates.worker.execute {
+                try {
+                    val intent = apk.prepare(version)
+                    owner.runOnUiThread {
+                        if (!foreground || owner.isDestroyed || owner.isFinishing) {
+                            call.reject("下载完成。请回到前台重新点击安装。")
+                        } else try {
+                            owner.startActivity(intent)
+                            call.resolve(JSObject().put("permission", false))
+                        } catch (_: Exception) { call.reject("无法打开系统安装器。") }
+                    }
+                } catch (_: Exception) { call.reject("安装包下载或校验失败，已保留当前版本。") }
+            }
+        }
+    }
     @PluginMethod fun ready(call: PluginCall) {
         val owner = host
         owner.runOnUiThread {
             if (!owner.isDestroyed && !owner.isFinishing) {
                 owner.interfaceReady()
+                if (events == null) {
+                    events = UpdateEvents(owner.updates.eventsUrl) { notifyListeners("releaseChanged", JSObject()) }
+                }
+                if (foreground) events?.start()
                 UiUpdates.worker.execute { owner.updates.prune() }
             }
             call.resolve()
@@ -262,7 +316,7 @@ class UiUpdatesPlugin : Plugin() {
         UiUpdates.worker.execute {
             try { updater.checkNow(call.getBoolean("localOnly",false) == true); call.resolve(updater.status()) }
             catch (e: ProjectFailure) { call.reject(e.message) }
-            catch (_: java.io.IOException) { call.reject("未能获取更新。请检查 GitHub 授权及备用地址的网络连接。") }
+            catch (_: java.io.IOException) { call.reject("未能获取更新。请检查网络连接，稍后重试。") }
             catch (_: Exception) { call.reject("更新验证或保存失败，已保留当前界面。") }
         }
     }

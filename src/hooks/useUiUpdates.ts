@@ -1,11 +1,12 @@
-import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { useEffect, useState } from 'react'
 import { isHermesApp } from '../lib/embeddedHermes'
 
 export interface UiStatus {
   active: number; pending: number; failed: number; last: number
   githubRepo: string; githubCredential: boolean; dedicated: boolean
-  lastSource: '' | 'github' | 'mirror'; githubNotice: string
+  cloud: boolean; apkName: string; apkCode: number; apkBytes: number; apkError: boolean
+  lastSource: 'cloud' | '' | 'github' | 'mirror'; githubNotice: string
   fetched: number; total: number; size: number; configured: boolean; endpoint: string; cancelled?: boolean
 }
 
@@ -15,6 +16,8 @@ export const updater = registerPlugin<{
   ready(): Promise<void>
   status(): Promise<UiStatus>
   check(params:{localOnly:boolean}): Promise<UiStatus>
+  installApk(params:{version:number}): Promise<{permission:boolean}>
+  addListener(event:'releaseChanged', listener:()=>void): Promise<PluginListenerHandle>
   applyUpdate(): Promise<void>
   importPackage(): Promise<UiStatus>
   setEndpoint(args:{base:string}): Promise<UiStatus>
@@ -77,11 +80,24 @@ export function useUiUpdates() {
       })
     }
     let timer: number | undefined
+    let listener: Promise<PluginListenerHandle> | undefined
+    let wake: number | undefined
+    const changed = () => {
+      window.clearTimeout(wake)
+      wake = window.setTimeout(async () => {
+        // A publication during a slow check must cause a second fetch.
+        await checking?.catch(() => {})
+        if (stopped || document.hidden) return
+        checkedAt = 0
+        check()
+      }, 400)
+    }
     // A trial is promoted only once the live React tree has rendered.
     const frame = requestAnimationFrame(() => {
       if (stopped || !document.querySelector('#root .demo-app')) return
       void updater.ready().then(() => {
         if (stopped) return
+        listener = updater.addListener?.('releaseChanged', changed)
         check()
         timer = window.setInterval(check, 30000)
         document.addEventListener('visibilitychange', check)
@@ -91,6 +107,8 @@ export function useUiUpdates() {
     return () => {
       stopped = true
       cancelAnimationFrame(frame)
+      window.clearTimeout(wake)
+      void listener?.then(handle => handle.remove()).catch(() => {})
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', check)
       window.removeEventListener('online', check)
