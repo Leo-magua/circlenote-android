@@ -15,7 +15,8 @@ import java.util.concurrent.Semaphore
 
 /** Opened by native confirmation only. No boot receiver, saved code, or automatic session restore. */
 class PhoneBridgeService : Service() {
-    internal class Grant(val note: PhoneNote, val until: Long, val url: HttpUrl) {
+    internal class Grant(val note: PhoneNote?, val until: Long, val url: HttpUrl) {
+        var projects: ProjectExchange? = null
         val crypto = PhoneProtocol()
         var status = "正在连接中转服务"
         var online = false
@@ -40,10 +41,21 @@ class PhoneBridgeService : Service() {
         internal var reason = ""
             private set
 
-        internal fun start(context: Context, note: PhoneNote, minutes: Int, url: HttpUrl) {
+        internal fun start(context: Context, note: PhoneNote?, minutes: Int, url: HttpUrl) {
             require(current == null && minutes in listOf(15, 60) && url.isHttps)
-            note.validate()
+            note?.validate()
             val grant = Grant(note, SystemClock.elapsedRealtime() + minutes * 60000L, url)
+            if (note == null) {
+                val root = File(context.filesDir, "notebooks/CircleNote")
+                check(root.isDirectory)
+                grant.projects = ProjectExchange(root, context.packageName, { file, data ->
+                    file.parentFile!!.mkdirs()
+                    val atomic = android.util.AtomicFile(file)
+                    val output = atomic.startWrite()
+                    try { output.write(data); atomic.finishWrite(output) }
+                    catch (e: Exception) { atomic.failWrite(output); throw e }
+                }, { current === grant && grant.valid() })
+            }
             current = grant
             reason = ""
             try {
@@ -54,7 +66,7 @@ class PhoneBridgeService : Service() {
         }
         internal fun deleted(file: File) {
             val grant = current ?: return
-            if (grant.note.file == file) {
+            if (grant.note?.file == file) {
                 grant.revoked = true
                 main.post { stop(grant, "笔记已删除，原授权已撤销。") }
             }
@@ -91,7 +103,7 @@ class PhoneBridgeService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= 26) {
                 getSystemService(NotificationManager::class.java).createNotificationChannel(
-                    NotificationChannel(CHANNEL, "笔记只读连接", NotificationManager.IMPORTANCE_LOW))
+                    NotificationChannel(CHANNEL, "Mac Agent 连接", NotificationManager.IMPORTANCE_LOW))
             }
             val cancel = PendingIntent.getService(this, NOTICE,
                 Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -99,8 +111,8 @@ class PhoneBridgeService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val notice = NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_upload)
-                .setContentTitle("CircleNote · 单篇笔记已授权")
-                .setContentText("只读连接运行中，点击「断开」可立即撤销。")
+                .setContentTitle(if (g.projects == null) "CircleNote · 单篇笔记已授权" else "CircleNote · 项目总览")
+                .setContentText(if (g.projects == null) "只读连接运行中，点击「断开」可立即撤销。" else "可读取项目，写入需在设置中逐次确认。")
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true)
                 .setContentIntent(open).addAction(android.R.drawable.ic_menu_close_clear_cancel, "断开", cancel)
                 .build()
@@ -180,14 +192,20 @@ class PhoneBridgeService : Service() {
                 "note_stats" -> "统计笔记"
                 "search_note" -> "搜索正文"
                 "list_tasks" -> "提取待办"
+                "project_review" -> "提交项目预览"
+                "project_read" -> "读取项目"
+                "project_chunk" -> "接收项目"
+                "project_info", "project_status", "project_list", "project_begin", "project_cancel" -> "项目连接"
                 else -> "拒绝未知工具"
             }
-            val note = try { g.note.current() } catch (_: Exception) {
-                main.post { stop(g, "笔记不可用，已撤销授权。") }
-                return
-            }
-            val result = try { note.run(request) } catch (_: Exception) {
-                JSONObject().put("error", "forbidden")
+            val result = g.projects?.run(request) ?: run {
+                val note = try { requireNotNull(g.note).current() } catch (_: Exception) {
+                    main.post { stop(g, "笔记不可用，已撤销授权。") }
+                    return
+                }
+                try { note.run(request) } catch (_: Exception) {
+                    JSONObject().put("error", "forbidden")
+                }
             }
             val response = g.crypto.reply(id, result)
             main.post {
