@@ -87,7 +87,7 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
       if (conflict) { setError('云端已变更。请复制要保留的修改，再通过更多操作放弃草稿并重新读取。'); return }
       busy.current = true; setSaving(true); setError('')
       try {
-        checkProjectForPublish(draft.base,draft.content)
+        if ((note.ext ?? '.html').toLowerCase() === '.html') checkProjectForPublish(draft.base,draft.content)
         await pending.current
         const result = await projectPages.publish({...target,base:sha,html:draft.content})
         if (!result.cancelled && result.sha) {

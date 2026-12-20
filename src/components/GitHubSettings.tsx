@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Github, Plus } from 'lucide-react'
 import { projectPages, useProjectPages } from '../hooks/useProjectPages'
-import type { GitHubSource } from '../lib/githubDirectory'
+import { parseGitHubRepoInput, type GitHubSource } from '../lib/githubDirectory'
 import './GitHubSettings.css'
 
 export default function GitHubSettings() {
@@ -32,7 +32,7 @@ export default function GitHubSettings() {
     </header>
     {!editing && sources.map(source => <div key={source.id} className="gh-source">
       <div><b>{source.label}</b><span>{source.connected?'已配置':'未连接'}</span></div>
-      <small>{source.repo} · {source.branch} / {source.folder || '根目录'}</small>
+      <small>{source.repo} · {source.branch} / {source.folder || '根目录'}{source.headSha ? ` · ${source.headSha.slice(0,7)}` : ''}</small>
       <div className="gh-actions">
         <button className="gh-connect" disabled={busy} onClick={()=>void run(()=>projectPages.connect({id:source.id}))}>{source.connected?'更换令牌':'连接 GitHub'}</button>
         <button disabled={busy} onClick={()=>{setEditing(source);setMessage('')}}>编辑目录</button>
@@ -44,7 +44,7 @@ export default function GitHubSettings() {
       event.preventDefault()
       const form = new FormData(event.currentTarget)
       const field = (key:string) => String(form.get(key) || '').trim()
-      const repo = field('repo').replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/i,'')
+      const repo = parseGitHubRepoInput(field('repo'))
       const branch = field('branch')
       const folder = field('folder').replace(/^\/+|\/+$/g,'')
       const label = field('label') || repo.split('/').pop() || ''
@@ -52,11 +52,11 @@ export default function GitHubSettings() {
           !window.confirm('更改分支或路径后需重新连接，原路径的草稿会保留。继续吗？')) return
       void run(()=>projectPages.save({id:current?.id,repo,branch,folder,label}))
     }}>
-      <label>仓库<input name="repo" required readOnly={!!current} defaultValue={current?.repo} placeholder="所有者/仓库名" autoCapitalize="none" spellCheck={false}/></label>
+      <label>仓库<input name="repo" required readOnly={!!current} defaultValue={current?.repo} placeholder="所有者/仓库名 或 仓库链接" autoCapitalize="none" spellCheck={false}/></label>
       <label>目录名称<input name="label" maxLength={80} defaultValue={current?.label} placeholder="默认使用仓库名"/></label>
       <label>分支<input name="branch" required defaultValue={current?.branch ?? 'main'} autoCapitalize="none" spellCheck={false}/></label>
-      <label>路径<input name="folder" defaultValue={current?.folder} placeholder="留空显示仓库根目录" autoCapitalize="none" spellCheck={false}/></label>
-      <small>每个仓库在文件树中显示为一个目录，列出路径下的 HTML 文件。</small>
+      <label>路径<input name="folder" defaultValue={current?.folder} placeholder="留空索引整个私人仓库" autoCapitalize="none" spellCheck={false}/></label>
+      <small>推荐配置私人 GitHub 仓库作为云端核心索引：支持 Markdown、HTML 与文本的新建、编辑、删除与增量同步，圈选批注同步至 .circlenote/annotations/，锁屏或离线也不影响电脑端读写。</small>
       <div className="gh-actions"><button disabled={busy} className="gh-connect">保存目录</button><button type="button" disabled={busy} onClick={()=>{setEditing(undefined);setMessage('')}}>取消</button></div>
     </form>}
     {(message || error) && <small role="alert">{message || error}</small>}

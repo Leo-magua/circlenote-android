@@ -2,14 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isHermesApp } from '../lib/embeddedHermes'
 import { registerPlugin } from '@capacitor/core'
 import type { GitHubSource } from '../lib/githubDirectory'
+import type { AnnotationChange, AnnotationState } from '../lib/annotationSync'
 
 export type ProjectTarget = {id:string; name:string}
 export type ProjectRead = {html:string; sha:string; status:string; connected:boolean; draft?:{base:string;html:string}}
 export const projectPages = registerPlugin<{
-  directories(args: {refresh: boolean}): Promise<{sources: GitHubSource[]}>
-  read(args: ProjectTarget): Promise<ProjectRead>
+  directories(args: {refresh: boolean; force?: boolean}): Promise<{sources: GitHubSource[]}>
+  read(args: ProjectTarget & {force?: boolean}): Promise<ProjectRead>
+  create(args: ProjectTarget & {content: string}): Promise<{name:string; sha:string}>
+  deleteNote(args: ProjectTarget & {sha?: string}): Promise<{deleted:boolean; commit:string}>
   stage(args: ProjectTarget & {base:string;html?:string}): Promise<void>
   publish(args: ProjectTarget & {base:string;html:string}): Promise<{sha:string;cancelled?:boolean}>
+  readAnnotations(args: ProjectTarget & {force?: boolean}): Promise<AnnotationState>
+  writeAnnotations(args: ProjectTarget & {changes: AnnotationChange[]; importLegacy?: boolean}): Promise<AnnotationState>
   save(args: Pick<GitHubSource,'repo'|'folder'|'label'|'branch'> & {id?:string}): Promise<void>
   connect(args: {id:string}): Promise<void>
   disconnect(args: {id:string; remove:boolean}): Promise<void>
@@ -19,11 +24,11 @@ export function useProjectPages(sync = true) {
   const [sources, setSources] = useState<GitHubSource[]>([])
   const [error, setError] = useState('')
   const seq = useRef(0)
-  const refresh = useCallback(async (online = true) => {
+  const refresh = useCallback(async (online = true, force = false) => {
     if (!isHermesApp) return
     const ticket = ++seq.current
     try {
-      const { sources } = await projectPages.directories({refresh:online})
+      const { sources } = await projectPages.directories({refresh:online, force})
       if (ticket === seq.current) { setSources(sources); setError('') }
       return sources.some(source => source.connected)
     } catch {

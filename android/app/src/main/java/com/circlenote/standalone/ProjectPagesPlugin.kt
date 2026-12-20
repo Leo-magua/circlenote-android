@@ -12,9 +12,9 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
-import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 @CapacitorPlugin(name = "ProjectPages")
 class ProjectPagesPlugin : Plugin() {
@@ -27,25 +27,31 @@ class ProjectPagesPlugin : Plugin() {
         executor.execute {
             try { task() }
             catch (e: ProjectFailure) { call.reject(e.message) }
-            catch (_: Exception) { call.reject("无法读取 GitHub 目录，请检查仓库、路径和网络。") }
+            catch (_: Exception) { call.reject("无法操作 GitHub 目录，请检查仓库、路径和网络。") }
         }
     }
     override fun handleOnDestroy() { worker.shutdown(); documents.shutdown(); sync.shutdownNow(); super.handleOnDestroy() }
 
     @PluginMethod fun directories(call: PluginCall) = run(call, call.getBoolean("refresh") == true) {
         val dirs = JSONArray()
+        val force = call.getBoolean("force") == true
         for (source in catalog.sources()) {
             val store = ProjectStore(context, source)
             val item = source.json().put("connected", store.connected)
             if (store.connected && call.getBoolean("refresh") == true) {
-                try { store.refreshIndex() }
+                try { store.refreshIndex(force = force) }
                 catch (e: ProjectFailure) { item.put("error", e.message) }
                 catch (_: Exception) { item.put("error", "目录同步失败，已保留上次列表。") }
             }
+            store.headSha()?.let { item.put("headSha", it) }
+            val syncedAt = store.syncedAt()
+            if (syncedAt > 0L) item.put("syncedAt", syncedAt)
             val files = JSONArray()
             for (name in store.files()) {
-                files.put(JSONObject().put("name", name).put("draft", store.hasDraft(name))
-                    .put("cached", store.available(name)))
+                val entry = JSONObject().put("name", name).put("draft", store.hasDraft(name))
+                    .put("cached", store.available(name))
+                store.remoteSha(name)?.let { entry.put("sha", it) }
+                files.put(entry)
             }
             dirs.put(item.put("files", files))
         }
@@ -61,17 +67,23 @@ class ProjectPagesPlugin : Plugin() {
 
     @PluginMethod fun read(call: PluginCall) = run(call, file = true) {
         val (store, name) = target(call)
+        val force = call.getBoolean("force") == true
         var page = store.cached(name)
         var status = "离线副本 · 请在设置中连接 GitHub"
         if (store.connected) {
-            try {
-                val fresh = store.cloud().read(name)
-                store.cache(fresh)
-                page = fresh
+            val indexedSha = store.remoteSha(name)
+            if (!force && page != null && indexedSha != null && page.sha == indexedSha) {
                 status = "GitHub"
-            } catch (e: Exception) {
-                status = (e as? ProjectFailure)?.message ?: "同步失败，请检查网络后刷新"
-                if (page != null) status = "离线副本 · $status"
+            } else {
+                try {
+                    val fresh = store.cloud().read(name)
+                    store.cacheWithSha(fresh)
+                    page = fresh
+                    status = "GitHub"
+                } catch (e: Exception) {
+                    status = (e as? ProjectFailure)?.message ?: "同步失败，请检查网络后刷新"
+                    if (page != null) status = "离线副本 · $status"
+                }
             }
         }
         val draft = store.reconcile(name, page?.sha)
@@ -80,6 +92,32 @@ class ProjectPagesPlugin : Plugin() {
             .put("status", status).put("connected", store.connected)
         if (draft != null) result.put("draft", JSONObject().put("html", draft.html).put("base", draft.base))
         call.resolve(result)
+    }
+
+    @PluginMethod fun create(call: PluginCall) = run(call, file = true) {
+        val store = ProjectStore(context, catalog.get(call.getString("id")))
+        if (!store.connected) throw ProjectFailure("请先前往设置 → GitHub 目录连接仓库。")
+        val name = call.getString("name").orEmpty().trim()
+        if (!validProject(name)) throw ProjectFailure("文件名无效，请使用 .md、.markdown、.html 或 .txt 后缀。")
+        val content = call.getString("content") ?: ""
+        val candidate = ProjectFile(name, content)
+        val saved = try { store.cloud().create(candidate) }
+        catch (e: ProjectFailure) { throw e }
+        catch (_: java.io.IOException) { throw ProjectFailure("网络中断，未能确认新建。请刷新目录核对。") }
+        store.recordFile(saved)
+        call.resolve(JSObject().put("name", saved.name).put("sha", saved.sha))
+    }
+
+    @PluginMethod fun deleteNote(call: PluginCall) = run(call, file = true) {
+        val (store, name) = target(call)
+        if (!store.connected) throw ProjectFailure("请先前往设置 → GitHub 目录连接仓库。")
+        val expectedSha = call.getString("sha").orEmpty().ifBlank { store.remoteSha(name).orEmpty() }
+        if (expectedSha.isBlank()) throw ProjectFailure("缺少云端文件版本，请先刷新目录再删除。")
+        val commit = try { store.cloud().delete(name, expectedSha) }
+        catch (e: ProjectFailure) { throw e }
+        catch (_: java.io.IOException) { throw ProjectFailure("网络中断，未确认是否已删除。请刷新目录核对。") }
+        store.recordDeleted(name)
+        call.resolve(JSObject().put("deleted", true).put("commit", commit))
     }
 
     // Preserve the SHA the user actually edited, including after a failed or offline save.
@@ -108,7 +146,7 @@ class ProjectPagesPlugin : Plugin() {
         owner.runOnUiThread {
             if (owner.isDestroyed || owner.isFinishing) { call.reject("已取消提交"); return@runOnUiThread }
             AlertDialog.Builder(owner).setTitle("保存到 GitHub？")
-                .setMessage("${source.repo} · ${source.branch}\n${source.prefix}$name\n基于 ${draft.base.take(7)} 提交这份 HTML。批注留在本机。")
+                .setMessage("${source.repo} · ${source.branch}\n${source.prefix}$name\n基于 ${draft.base.take(7)} 提交到 GitHub。")
                 .setNegativeButton("保留草稿") { _, _ -> call.resolve(JSObject().put("cancelled", true)) }
                 .setOnCancelListener { call.resolve(JSObject().put("cancelled", true)) }
                 .setPositiveButton("确认更新") { _, _ ->
@@ -118,7 +156,7 @@ class ProjectPagesPlugin : Plugin() {
                             throw ProjectFailure("连接或草稿已变化，未提交。")
                         val saved = try { store.cloud().update(candidate, draft.base) }
                         catch (_: java.io.IOException) { throw ProjectFailure("网络中断，尚未确认提交。请刷新核对，草稿已保留。") }
-                        store.cache(saved)
+                        store.recordFile(saved)
                         run(call) {
                             if (store.draft(name) == draft) store.discard(name)
                             call.resolve(JSObject().put("sha", saved.sha))
@@ -126,6 +164,52 @@ class ProjectPagesPlugin : Plugin() {
                     }
                 }.show()
         }
+    }
+
+    @PluginMethod fun readAnnotations(call: PluginCall) = run(call, file = true) {
+        val (store, name) = target(call)
+        val force = call.getBoolean("force") == true
+        if (!store.connected) {
+            val cached = store.cachedAnnotations(name)
+            val result = JSObject()
+                .put("revision", cached?.revision ?: 0)
+                .put("annotations", cached?.annotations ?: JSONArray())
+            call.resolve(result)
+            return@run
+        }
+        if (!force && !store.hasRemoteAnnotations(name)) {
+            val cached = store.cachedAnnotations(name)
+            if (cached == null || cached.annotations.length() == 0) {
+                call.resolve(JSObject().put("revision", 0).put("annotations", JSONArray()))
+                return@run
+            }
+        }
+        val snapshot = try {
+            val fresh = store.cloud().readAnnotations(name)
+            store.cacheAnnotations(name, fresh)
+            store.recordAnnotationPresence(name, fresh.annotations.length() > 0)
+            fresh
+        } catch (e: Exception) {
+            store.cachedAnnotations(name) ?: throw (e as? ProjectFailure ?: ProjectFailure("无法读取云端批注。"))
+        }
+        call.resolve(JSObject().put("revision", snapshot.revision).put("annotations", snapshot.annotations))
+    }
+
+    @PluginMethod fun writeAnnotations(call: PluginCall) = run(call, file = true) {
+        val (store, name) = target(call)
+        if (!store.connected) throw ProjectFailure("未连接 GitHub，批注暂存在本机。")
+        val changes = call.getArray("changes") ?: JSONArray()
+        val importLegacy = call.getBoolean("importLegacy") == true
+        val snapshot = try {
+            store.cloud().writeAnnotations(name, changes, importLegacy)
+        } catch (e: ProjectFailure) {
+            throw e
+        } catch (_: java.io.IOException) {
+            throw ProjectFailure("网络中断，批注暂存在本机。")
+        }
+        store.cacheAnnotations(name, snapshot)
+        store.recordAnnotationPresence(name, snapshot.annotations.length() > 0)
+        call.resolve(JSObject().put("revision", snapshot.revision).put("annotations", snapshot.annotations))
     }
 
     @PluginMethod fun save(call: PluginCall) = run(call) {
@@ -153,7 +237,7 @@ class ProjectPagesPlugin : Plugin() {
         promptGitHubToken(activity, source.repo, source.branch, false, { call.resolve() }) { value ->
             run(call, online = true) {
                 val store = ProjectStore(context, catalog.get(source.id))
-                store.refreshIndex(store.cloud(value))
+                store.refreshIndex(store.cloud(value), force = true)
                 catalog.get(source.id)
                 store.remember(value)
                 call.resolve()
@@ -167,7 +251,7 @@ internal fun promptGitHubToken(
     cancel: () -> Unit, accept: (String) -> Unit
 ) {
     val scope = if (readOnly) "read" else "write"
-    val access = if (readOnly) "更新只需 Contents 读取权限。" else "编辑需要 Contents 读写权限。"
+    val access = if (readOnly) "更新只需 Contents 读取权限。" else "编辑、新建、删除与批注同步需要 Contents 读写权限。"
     owner.runOnUiThread {
         val secret = EditText(owner).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
