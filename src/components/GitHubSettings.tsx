@@ -39,11 +39,11 @@ export default function GitHubSettings() {
     }
   }
 
-  return <section className="gh-settings" aria-label="云端笔记库">
-    <header><Cloud size={18}/><strong>云端笔记库</strong>
-      {!editing && <button disabled={busy} onClick={()=>{setProvider('github');setEditing('new');setMessage('')}}><Plus size={15}/>添加来源</button>}
+  return <section className="gh-settings" aria-label="附加云端目录">
+    <header><Github size={18}/><strong>附加云端目录</strong>
+      {!editing && <button disabled={busy} onClick={()=>{setProvider('github');setEditing('new');setMessage('')}}><Plus size={15}/>添加仓库</button>}
     </header>
-    {!editing && sources.length === 0 && <small>可按需切换或并存：无服务器时用 GitHub 私人仓库；有自有服务器（如阿里云）时可接自托管私有 Vault，免代理且锁屏不断连。</small>}
+    {!editing && sources.length === 0 && <small>可选：额外挂载独立仓库（如 knowledge-base 项目总览）。不添加时，手机仅显示一个主笔记目录。</small>}
     {!editing && sources.map(source => {
       const vault = isVaultSource(source)
       const label = cloudProviderLabel(source)

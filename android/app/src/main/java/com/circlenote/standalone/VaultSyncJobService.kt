@@ -28,6 +28,15 @@ class VaultSyncJobService : JobService() {
             var synced = 0
             var conflicts = 0
             var failed = 0
+            runCatching { NotebookSyncManager.syncIfConnected(ctx.applicationContext) }
+                .onSuccess { report ->
+                    if (report != null) {
+                        synced += report.pushed + report.pulled + report.deletedLocal + report.deletedRemote
+                        conflicts += report.conflicts.size
+                        failed += report.errors.size
+                    }
+                }
+                .onFailure { failed++ }
             val catalog = ProjectCatalog(ctx.applicationContext)
             for (source in catalog.sources()) {
                 if (!source.autoSync) continue

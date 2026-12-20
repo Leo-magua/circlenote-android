@@ -1,5 +1,6 @@
 import GitHubReader from './components/GitHubReader'
 import { useProjectPages } from './hooks/useProjectPages'
+import { useNotebookSync } from './hooks/useNotebookSync'
 import { useUiUpdates } from './hooks/useUiUpdates'
 import { FolderClosed, History, SquarePen } from 'lucide-react'
 import ResultTimeline from './components/ResultTimeline'
@@ -42,8 +43,8 @@ import type { SourceState } from './services/connectors'
 import './structure.css'
 import './spatial.css'
 
-function FileReader({ note, connector, expanded, onReturnDirectory, onToggleDirectory, directoryVisible, revision, artifactVersion, onSaveArtifact, artifactTask, onCancelArtifact, onHistory, onEditCurrent, historical, onSaveContent }: {
-  note: DemoNote; connector: Connector; expanded: boolean; onReturnDirectory: () => void; onToggleDirectory: () => void; directoryVisible: boolean; revision: number; artifactVersion?:string; onSaveArtifact:(draft:ArtifactDraft)=>void;artifactTask?:ArtifactTask;onCancelArtifact:()=>void;onHistory?:()=>void;onEditCurrent?:()=>void;historical:boolean;onSaveContent?:(content:string,format:string,expectedContent:string,expectedSource?:string)=>Promise<{mtime:number}>
+function FileReader({ note, connector, expanded, onReturnDirectory, onToggleDirectory, directoryVisible, revision, artifactVersion, onSaveArtifact, artifactTask, onCancelArtifact, onHistory, onEditCurrent, historical, onSaveContent, primarySyncConnected }: {
+  note: DemoNote; connector: Connector; expanded: boolean; onReturnDirectory: () => void; onToggleDirectory: () => void; directoryVisible: boolean; revision: number; artifactVersion?:string; onSaveArtifact:(draft:ArtifactDraft)=>void;artifactTask?:ArtifactTask;onCancelArtifact:()=>void;onHistory?:()=>void;onEditCurrent?:()=>void;historical:boolean;onSaveContent?:(content:string,format:string,expectedContent:string,expectedSource?:string)=>Promise<{mtime:number}>;primarySyncConnected?:boolean
 }) {
   const [result, setResult] = useState<{ key: string; file?: DemoNote; artifact?:ArtifactDetail; sourceContent?:string; error?: string } | null>(null)
   const [retry, setRetry] = useState(0)
@@ -61,7 +62,10 @@ function FileReader({ note, connector, expanded, onReturnDirectory, onToggleDire
   const file = result?.key === requestKey ? result.file : undefined
   const error = result?.key === requestKey ? result.error : undefined
   if (!file) return <section className="workspace-empty"><h2>{error ? '无法打开笔记' : '正在读取文件…'}</h2>{error && <><p role="alert">{error}</p><button className="paper-button" onClick={() => setRetry((value) => value + 1)}>重试</button></>}<Link to="/" className="paper-button" onClick={onReturnDirectory}>返回目录</Link></section>
-  return <NotePage key={`${file.id}:${connectorBase(connector)}:${requestKey}`} note={file} connector={connector} onReload={() => setRetry((value) => value + 1)} expanded={expanded} onToggleDirectory={onToggleDirectory} directoryVisible={directoryVisible} artifact={result?.artifact} onSaveArtifact={connector.type==='云端目录'?undefined:onSaveArtifact} artifactTask={artifactTask?{...artifactTask,expectedSource:artifactTask.mode==='tool'?result?.sourceContent:undefined}:undefined} onCancelArtifact={onCancelArtifact} onHistory={onHistory} onEditCurrent={onEditCurrent} historical={historical} onSaveContent={onSaveContent ? (content,format,expected)=>onSaveContent(content,format,expected,result?.sourceContent) : undefined} />
+  const primarySyncAnnotations = primarySyncConnected && !historical && file.projectId === 'CircleNote' && file.path && connectorBase(connector) === window.location.origin
+    ? { sourceId: 'primary-sync', name: file.path, connected: true, primarySync: true }
+    : undefined
+  return <NotePage key={`${file.id}:${connectorBase(connector)}:${requestKey}`} note={file} connector={connector} onReload={() => setRetry((value) => value + 1)} expanded={expanded} onToggleDirectory={onToggleDirectory} directoryVisible={directoryVisible} artifact={result?.artifact} onSaveArtifact={connector.type==='云端目录'?undefined:onSaveArtifact} artifactTask={artifactTask?{...artifactTask,expectedSource:artifactTask.mode==='tool'?result?.sourceContent:undefined}:undefined} onCancelArtifact={onCancelArtifact} onHistory={onHistory} onEditCurrent={onEditCurrent} historical={historical} onSaveContent={onSaveContent ? (content,format,expected)=>onSaveContent(content,format,expected,result?.sourceContent) : undefined} githubAnnotations={primarySyncAnnotations} />
 }
 
 function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, directoryOpen, setDirectoryOpen, initializing, initError, onSave }: {
@@ -101,6 +105,8 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
   },[connectors,artifactRevision,notes])
   const [mobileDirectoryOpen, setMobileDirectoryOpen] = useState(false)
   const [fileRevision, setFileRevision] = useState(0)
+  const refreshWorkspace=useCallback(()=>{refresh();setArtifactRevision(v=>v+1);setFileRevision(v=>v+1)},[refresh])
+  const primarySync = useNotebookSync(refreshWorkspace)
   const preferredNotes = notes.filter((item) => item.connectorId === connectors[0]?.id)
   const defaultNote = preferredNotes.find((item) => !item.folders.length) ?? preferredNotes[0] ?? (sources[connectors[0]?.id]?.status === 'error' ? notes[0] : undefined)
   const note = id ? notes.find((item) => item.id === id) : expanded && !overview ? defaultNote : undefined
@@ -125,6 +131,7 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
       preserveSourceAnnotations(localStorage,connectorBase(device),target.id,saved.ledger)
       setArtifacts(previous=>({...previous,[target.id]:saved.ledger}));setDraft(null);setMobileDirectoryOpen(false)
       navigate(`/note/${encodeURIComponent(target.id)}?version=${saved.version.id}`)
+      void primarySync.syncNow()
     }catch(e){setArtifactRevision(v=>v+1);throw e}
   }
   async function saveOfflineContent(content:string,format:string,expectedContent:string,expectedSource?:string){
@@ -134,6 +141,7 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
     const saved=await saveArtifact(connector,note,{...update,requestId:conversationId(),expectedCurrent:artifacts[note.id]?.currentId??null,parentId:activeVersion??null,content,format,expectedContent,title:'编辑保存',provenance:{kind:'manual-edit'}})
     preserveSourceAnnotations(localStorage,connectorBase(connector),note.id,saved.ledger)
     setArtifacts(previous=>({...previous,[note.id]:saved.ledger}));navigate(`/note/${encodeURIComponent(note.id)}?version=${saved.version.id}`)
+    void primarySync.syncNow()
     return {mtime:saved.version.created/1000}
   }
   async function restoreVersion(){
@@ -143,6 +151,7 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
       const target=restoring.note,device=connectors.find(c=>c.id===target.connectorId)!
       const saved=await rollbackArtifact(device,target,{requestId:restoreRequest,expectedCurrent:artifacts[target.id]?.currentId??null,versionId:restoring.version.id})
       setArtifacts(previous=>({...previous,[target.id]:saved.ledger}));setRestoring(null);setHistoryOpen(false);setMobileDirectoryOpen(false);if(target.id===note?.id)navigate(`/note/${encodeURIComponent(target.id)}?version=${saved.version.id}`)
+      void primarySync.syncNow()
     }catch(e){setRestoreError(e instanceof Error?e.message:'恢复失败');setArtifactRevision(v=>v+1)}finally{setRestoreBusy(false)}
   }
   function generate(){
@@ -169,13 +178,13 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
           setArtifacts(previous=>({...previous,[target.id]:saved.ledger}));chat.artifactResult(room.id,message.id,{savedVersionId:saved.version.id,savedNumber:saved.version.number})
           setPendingArtifact(previous=>previous?.requestId===task.requestId?undefined:previous)
           setMobileDirectoryOpen(false);if(target.id===note?.id)navigate(`/note/${encodeURIComponent(target.id)}?version=${saved.version.id}`)
+          void primarySync.syncNow()
         }catch(e){chat.artifactResult(room.id,message.id,{error:e instanceof Error?e.message:'产物保存失败，当前版本保留。'});setPendingArtifact(previous=>previous?.requestId===task.requestId?undefined:previous);setArtifactRevision(v=>v+1)}
       })()
     }
-  },[chat,notes,connectors,navigate,note?.id])
+  },[chat,notes,connectors,navigate,note?.id,primarySync])
   const toggleDirectory = () => expanded ? setDirectoryOpen(!directoryOpen) : setMobileDirectoryOpen(value => !value)
   const closeDirectory = () => expanded ? setDirectoryOpen(false) : setMobileDirectoryOpen(false)
-  const refreshWorkspace=()=>{refresh();setArtifactRevision(v=>v+1);setFileRevision(v=>v+1)}
   const toFiles=id?`/note/${encodeURIComponent(id)}${requestedVersion?'?version='+encodeURIComponent(requestedVersion):''}${route.hash}`:'/'
   const browseActions = {
     navigation: <nav className="browse-switch" aria-label="浏览方式">
@@ -184,9 +193,9 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
     </nav>,
     capture: <button className="icon-button capture-trigger" title="记一笔" aria-label="记一笔" onClick={()=>setJot(true)}><SquarePen size={23}/></button>
   }
-  const fileDirectory = <NoteDirectory {...browseActions} github={github} connectors={connectors} notes={notes} sources={sources} selectedId={gitNote ?? note?.id} loading={initializing} error={initError} onSelect={() => setMobileDirectoryOpen(false)} onRemove={(id) => onSave(connectors.filter(item => item.id !== id))} onRefresh={() => { refresh(); setArtifactRevision(value=>value+1); setFileRevision((value) => value + 1) }} />
+  const fileDirectory = <NoteDirectory {...browseActions} github={github} primarySync={primarySync} connectors={connectors} notes={notes} sources={sources} selectedId={gitNote ?? note?.id} loading={initializing} error={initError} onSelect={() => setMobileDirectoryOpen(false)} onRemove={(id) => onSave(connectors.filter(item => item.id !== id))} onRefresh={() => { refresh(); setArtifactRevision(value=>value+1); setFileRevision((value) => value + 1) }} />
   const directory=<div className={'notebook-browse'+(overview?' browse-wide':'')}>
-    {timeline?<ResultTimeline {...browseActions} notes={notes} connectors={connectors} artifacts={artifacts} loading={loading} sourceError={Object.values(sources).some(s=>s.status==='error')} split={!overview} refresh={refreshWorkspace} project={project} onProject={setProject} onOpen={()=>{setDirectoryOpen(true);setMobileDirectoryOpen(false)}}/>:fileDirectory}
+    {timeline?<ResultTimeline {...browseActions} notes={notes} connectors={connectors} artifacts={artifacts} loading={loading} sourceError={Object.values(sources).some(s=>s.status==='error')} split={!overview} refresh={()=>{refreshWorkspace();void primarySync.syncNow(true)}} project={project} onProject={setProject} onOpen={()=>{setDirectoryOpen(true);setMobileDirectoryOpen(false)}}/>:fileDirectory}
   </div>
   const linkedCurrent=note&&connector?`${connectorBase(connector)}:${note.id}`:''
   const linkedChoices:ChatNote[]=note?notes.filter(n=>n.connectorId===note.connectorId&&n.id!==note.id&&n.folders.join('/')===note.folders.join('/')).map(n=>({id:`${connectorBase(connectors.find(c=>c.id===n.connectorId)!)}:${n.id}`,title:n.title,path:n.path??n.title,format:n.ext??'.md'})):[]
@@ -204,7 +213,7 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
     {draft&&<ArtifactComposer key={draft.noteId+draft.parentId} draft={draft} source={draft.source} onClose={()=>setDraft(null)} onSave={saveDraft} onGenerate={generate}/>}
     {historyOpen&&note&&<ArtifactHistory ledger={artifacts[note.id]??emptyLedger} selectedVersion={activeVersion} error={connector?artifactErrors[connector.id]:undefined} onRefresh={()=>setArtifactRevision(v=>v+1)} onClose={()=>setHistoryOpen(false)} onSelect={version=>{setHistoryOpen(false);navigate(`/note/${encodeURIComponent(note.id)}?version=${version??'original'}`)}} onRollback={version=>{setRestoring({note,version});setRestoreError('');setRestoreRequest(conversationId())}}/>}
     <AlertDialog.Root open={!!restoring} onOpenChange={open=>{if(!open&&!restoreBusy)setRestoring(null)}}><AlertDialog.Portal><AlertDialog.Overlay className="editor-dialog-overlay confirm-dialog-overlay"/><AlertDialog.Content className="editor-dialog confirm-dialog" onEscapeKeyDown={e=>{if(restoreBusy)e.preventDefault()}}><AlertDialog.Title>回退到 V{restoring?.version.number}？</AlertDialog.Title><AlertDialog.Description>将当前内容切换为该历史版本，并恢复该版本的批注。现有内容仍保留在历史中；回退不新建版本。</AlertDialog.Description>{restoreError&&<p role="alert" className="interaction-error">{restoreError}</p>}<div className="form-actions"><AlertDialog.Cancel disabled={restoreBusy} className="paper-button">取消</AlertDialog.Cancel><button className="paper-button primary" disabled={restoreBusy} onClick={()=>void restoreVersion()}>{restoreBusy?'正在回退…':'确认回退'}</button></div></AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>
-    {jot&&<NotebookJot notes={notes} connectors={connectors} refresh={refreshWorkspace} close={()=>setJot(false)}/>}
+    {jot&&<NotebookJot notes={notes} connectors={connectors} refresh={()=>{refreshWorkspace();void primarySync.syncNow()}} close={()=>setJot(false)}/>}
     {(overview || (expanded ? directoryOpen : !id)) && directory}
     {expanded&&!overview&&directoryOpen&&resizeHandle}
     {directorySizing.resizing&&<div className="directory-resize-shield" aria-hidden="true"/>}
@@ -212,7 +221,7 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
     {!overview && (expanded || id) && (gitNote
       ? <GitHubReader key={gitNote} id={gitNote} expanded={expanded} revision={fileRevision} directoryVisible={expanded ? directoryOpen : mobileDirectoryOpen} onToggleDirectory={toggleDirectory} refresh={github.refresh}/>
       : note && connector
-      ? versionLoading?<section className="workspace-empty"><h2>正在读取当前版本…</h2></section>:<FileReader key={note.id} note={note} connector={connector} artifactVersion={activeVersion} onSaveContent={isOfflineApp&&(connectorBase(connector)===window.location.origin||connector.id===pcNotebook?.id)?saveOfflineContent:undefined} onHistory={versionSupported?()=>setHistoryOpen(true):undefined} onEditCurrent={versionSupported?()=>void newArtifact(note):undefined} historical={!!activeVersion&&activeVersion!==artifacts[note.id]?.currentId} onSaveArtifact={setDraft} artifactTask={pendingArtifact?.noteId===note.id&&pendingArtifact.parentId===(activeVersion??null)?pendingArtifact:isHermesApp&&versionSupported&&activeVersion===(artifacts[note.id]?.currentId??undefined)?{requestId:conversationId(),noteId:note.id,parentId:activeVersion??null,expectedCurrent:artifacts[note.id]?.currentId??null,mode:'tool'}:undefined} onCancelArtifact={()=>{chat.stop();setPendingArtifact(undefined)}} expanded={expanded} revision={fileRevision} onReturnDirectory={() => { setDirectoryOpen(true); setMobileDirectoryOpen(false) }} onToggleDirectory={toggleDirectory} directoryVisible={expanded ? directoryOpen : mobileDirectoryOpen} />
+      ? versionLoading?<section className="workspace-empty"><h2>正在读取当前版本…</h2></section>:<FileReader key={note.id} note={note} connector={connector} primarySyncConnected={Boolean(primarySync.status?.connected)} artifactVersion={activeVersion} onSaveContent={isOfflineApp&&(connectorBase(connector)===window.location.origin||connector.id===pcNotebook?.id)?saveOfflineContent:undefined} onHistory={versionSupported?()=>setHistoryOpen(true):undefined} onEditCurrent={versionSupported?()=>void newArtifact(note):undefined} historical={!!activeVersion&&activeVersion!==artifacts[note.id]?.currentId} onSaveArtifact={setDraft} artifactTask={pendingArtifact?.noteId===note.id&&pendingArtifact.parentId===(activeVersion??null)?pendingArtifact:isHermesApp&&versionSupported&&activeVersion===(artifacts[note.id]?.currentId??undefined)?{requestId:conversationId(),noteId:note.id,parentId:activeVersion??null,expectedCurrent:artifacts[note.id]?.currentId??null,mode:'tool'}:undefined} onCancelArtifact={()=>{chat.stop();setPendingArtifact(undefined)}} expanded={expanded} revision={fileRevision} onReturnDirectory={() => { setDirectoryOpen(true); setMobileDirectoryOpen(false) }} onToggleDirectory={toggleDirectory} directoryVisible={expanded ? directoryOpen : mobileDirectoryOpen} />
       : <section className="workspace-empty"><h2>{loading ? '正在加载目录…' : id ? '笔记已移动或不可访问' : '从文件目录开始'}</h2><p>{loading ? '正在连接你的笔记服务。' : initError || '请配置连接器，或从目录选择一份笔记。'}</p><Link className="paper-button" to="/settings/connectors">管理连接器</Link><Link className="paper-button" to="/" onClick={() => setDirectoryOpen(true)}>返回目录</Link></section>)}
   </div></NotebookLinksContext.Provider>
 }

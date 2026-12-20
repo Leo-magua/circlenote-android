@@ -119,21 +119,35 @@ class LocalNotebookPlugin : Plugin() {
         val stream = atomic.startWrite()
         try { stream.write(bytes); atomic.finishWrite(stream) } catch (e: Exception) { atomic.failWrite(stream); throw e }
     }
+    private fun schedulePrimarySync(projectId: String) {
+        if (projectId == "CircleNote") NotebookSyncManager.scheduleIfConnected(context)
+    }
     @PluginMethod fun save(call: PluginCall) = work(call) {
-        val file = child(project(call.getString("projectId") ?: ""), call.getString("path") ?: "")
+        val projectId = call.getString("projectId") ?: ""
+        val file = child(project(projectId), call.getString("path") ?: "")
         require(file.isFile && file.length() <= 8 * 1024 * 1024) { "笔记不可访问" }
         require(file.readText() == call.getString("expectedContent")) { "笔记已被其他操作修改；草稿已保留，请重新读取" }
         write(file, call.getString("content") ?: "")
+        schedulePrimarySync(projectId)
         JSObject().put("mtime", file.lastModified() / 1000.0)
     }
     @PluginMethod fun create(call: PluginCall) = work(call) {
-        JSObject(NotebookFiles(project(call.getString("projectId") ?: "CircleNote")).create(call.getString("path") ?: "", call.getString("content") ?: "").toString())
+        val projectId = call.getString("projectId") ?: "CircleNote"
+        val res = JSObject(NotebookFiles(project(projectId)).create(call.getString("path") ?: "", call.getString("content") ?: "").toString())
+        schedulePrimarySync(projectId)
+        res
     }
     @PluginMethod fun deleteNote(call: PluginCall) = work(call) {
-        JSObject(NotebookFiles(project(call.getString("projectId") ?: "")).delete(call.getString("path") ?: "", call.getString("expectedContent") ?: "").toString())
+        val projectId = call.getString("projectId") ?: ""
+        val res = JSObject(NotebookFiles(project(projectId)).delete(call.getString("path") ?: "", call.getString("expectedContent") ?: "").toString())
+        schedulePrimarySync(projectId)
+        res
     }
     @PluginMethod fun restoreDeleted(call: PluginCall) = work(call) {
-        JSObject(NotebookFiles(project(call.getString("projectId") ?: "")).restore(call.getString("receipt") ?: "").toString())
+        val projectId = call.getString("projectId") ?: ""
+        val res = JSObject(NotebookFiles(project(projectId)).restore(call.getString("receipt") ?: "").toString())
+        schedulePrimarySync(projectId)
+        res
     }
     @PluginMethod fun importFolder(call: PluginCall) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -215,7 +229,8 @@ class LocalNotebookPlugin : Plugin() {
         versionInfo(detail.version).put("content",detail.content).put("source",JSObject().put("projectId",projectId).put("path",path).put("format",detail.sourceFormat).put("content",detail.sourceContent))
     }
     @PluginMethod fun artifactSave(call:PluginCall)=work(call) {
-        val root=project(call.getString("projectId")?:"");val path=call.getString("path")?:"";val original=child(root,path)
+        val projectId=call.getString("projectId")?:""
+        val root=project(projectId);val path=call.getString("path")?:"";val original=child(root,path)
         require(original.isFile&&original.length()<=8L*1024*1024) { "来源笔记不可访问" }
         require(call.data.has("expectedCurrent")) { "缺少当前版本校验" }
         val store=history(root);val provenance=call.getObject("provenance")?.toString()?:"{}"
@@ -237,12 +252,15 @@ class LocalNotebookPlugin : Plugin() {
             try{output.write(value.toByteArray(Charsets.UTF_8));atomic.finishWrite(output)}catch(e:Exception){atomic.failWrite(output);throw e}
         })else null
         val version=store.save(path,requestId,call.getString("expectedCurrent"),call.getString("parentId"),content,format,call.getString("title")?:"",provenance,originalContent,".${original.extension.lowercase()}",call.getString("expectedContent"),replace,backup.toString())
+        schedulePrimarySync(projectId)
         JSObject().put("version",versionInfo(version)).put("ledger",ledgerInfo(store.list(path)))
     }
     @PluginMethod fun artifactActivate(call:PluginCall)=work(call) {
         require(call.data.has("expectedCurrent")) { "缺少当前版本校验" }
-        val store=history(project(call.getString("projectId")?:""));val path=call.getString("path")?:""
+        val projectId=call.getString("projectId")?:""
+        val store=history(project(projectId));val path=call.getString("path")?:""
         val version=store.activate(path,call.getString("requestId")?:"",call.getString("expectedCurrent"),call.getString("versionId")?:"")
+        schedulePrimarySync(projectId)
         JSObject().put("version",versionInfo(version)).put("ledger",ledgerInfo(store.list(path)))
     }
 

@@ -55,6 +55,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(HermesPlugin.class);
         registerPlugin(RemoteChatPlugin.class);
         registerPlugin(LocalNotebookPlugin.class);
+        registerPlugin(NotebookSyncPlugin.class);
         registerPlugin(PhoneBridgePlugin.class);
         registerPlugin(JournalLinks.class);
         registerPlugin(PdfExportPlugin.class);
