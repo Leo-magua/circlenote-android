@@ -45,7 +45,7 @@ export default function GitHubReader({id,revision,expanded,directoryVisible,onTo
     const force = forceNext.current
     forceNext.current = false
     void read(false, force)
-    const foreground = () => { if (!document.hidden) void read(true, false) }
+    const foreground = () => { if (!document.hidden) void read(true, true) }
     document.addEventListener('visibilitychange',foreground)
     window.addEventListener('online',foreground)
     return () => {

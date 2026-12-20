@@ -74,19 +74,23 @@ class ProjectPagesPlugin : Plugin() {
         var page = store.cached(name)
         var status = "离线副本 · 请在设置中连接$label"
         if (store.connected) {
-            val indexedSha = store.remoteSha(name)
-            if (!force && page != null && indexedSha != null && page.sha == indexedSha) {
-                status = label
-            } else {
-                try {
+            try {
+                val recentlySynced = System.currentTimeMillis() - store.syncedAt() < 5_000L
+                if (!force && !recentlySynced) {
+                    store.refreshIndex(force = false)
+                }
+                val indexedSha = store.remoteSha(name)
+                if (!force && page != null && indexedSha != null && page.sha == indexedSha) {
+                    status = label
+                } else {
                     val fresh = store.cloud().read(name)
                     store.cacheWithSha(fresh)
                     page = fresh
                     status = label
-                } catch (e: Exception) {
-                    status = (e as? ProjectFailure)?.message ?: "同步失败，请检查网络后刷新"
-                    if (page != null) status = "离线副本 · $status"
                 }
+            } catch (e: Exception) {
+                status = (e as? ProjectFailure)?.message ?: "同步失败，请检查网络后刷新"
+                if (page != null) status = "离线副本 · $status"
             }
         }
         val draft = store.reconcile(name, page?.sha)
