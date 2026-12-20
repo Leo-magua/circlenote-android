@@ -37,6 +37,11 @@ public class MainActivity extends BridgeActivity {
         updates.ready(uiRevision);
     }
 
+    @Override public void onResume() {
+        super.onResume();
+        TrustedDeviceService.resumeIfEnabled(this);
+    }
+
     @Override public void onDestroy() {
         launchTimer.removeCallbacks(recover);
         super.onDestroy();

@@ -12,7 +12,7 @@ import org.json.JSONObject
 import org.jsoup.Jsoup
 
 /** One in-memory grant. The relay receives the channel id but never the code or the keys. */
-internal class PhoneProtocol(val code: String = generate()) {
+internal class PhoneProtocol(val code: String = generate(), private val maxPacket: Int = 3072) {
     companion object {
         private val rng = SecureRandom()
         private const val alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -31,7 +31,7 @@ internal class PhoneProtocol(val code: String = generate()) {
         val id = packet.getString("id")
         require(id.matches(Regex("[a-f0-9]{32}")) && id !in seen && seen.size < 600)
         val raw = requireNotNull(packet.getString("box").decodeBase64()).toByteArray()
-        require(raw.size in 29..3072)
+        require(raw.size in 29..maxPacket)
         val plain = cipher(id, "request", raw.copyOf(12), Cipher.DECRYPT_MODE)
             .doFinal(raw, 12, raw.size - 12)
         seen.add(id)

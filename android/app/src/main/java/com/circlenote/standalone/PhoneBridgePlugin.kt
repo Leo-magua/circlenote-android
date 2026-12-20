@@ -83,7 +83,12 @@ class PhoneBridgePlugin : Plugin() {
         dialog = d
         d.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         d.setOnDismissListener { if (dialog === d) dialog = null }
-        text("Mac Agent 连接", 21f, true)
+        if (selected == null) {
+            text("电脑与 Agent 连接", 21f, true)
+            button("已授权电脑", true) { d.dismiss(); ComputerPanel(ctx).show() }
+            text("配对 Windows，管理文件夹权限、删除申请和恢复。", 14f)
+        }
+        text("Mac Agent 临时连接", 18f, true)
         val grant = PhoneBridgeService.current
         if (grant == null) {
             if (PhoneBridgeService.reason.isNotEmpty()) text(PhoneBridgeService.reason, 14f)
