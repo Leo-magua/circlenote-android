@@ -23,12 +23,13 @@ internal class ProjectCatalog(private val ctx: Context) {
     }
     fun get(id: String?) = sources().first { it.id == id }
     fun save(sources: List<ProjectSource>) {
-        require(sources.distinctBy { it.repo.lowercase() }.size == sources.size)
+        require(sources.distinctBy { it.uniqueKey }.size == sources.size)
         check(prefs.edit().putString("sources", JSONArray(sources.map { it.json() }).toString()).commit())
     }
 }
 
 internal data class ProjectDraft(val base: String, val html: String)
+internal data class FlushResult(val synced: Int, val conflicts: Int, val failed: Int)
 
 internal class EncryptedGitHubToken(ctx: Context, scope: String) {
     private val pref = ctx.getSharedPreferences("github-project-v1$scope", Context.MODE_PRIVATE)
@@ -60,7 +61,7 @@ internal class EncryptedGitHubToken(ctx: Context, scope: String) {
 
 internal class ProjectStore(private val ctx: Context, val source: ProjectSource) {
     // Reuse 0.1.19's directory and credentials only for the exact original GitHub path.
-    private val legacy = source.id == ProjectSource().id
+    private val legacy = !source.isVault && source.id == ProjectSource().id
     private val scope = if (legacy) "" else "-" + source.id
     private val root = File(ctx.noBackupFilesDir, "project-pages$scope").apply { mkdirs() }
     private val pref = ctx.getSharedPreferences("github-project-v1$scope", Context.MODE_PRIVATE)
@@ -69,15 +70,19 @@ internal class ProjectStore(private val ctx: Context, val source: ProjectSource)
     fun clear() = credential.clear()
     fun remember(token: String) = credential.remember(token)
     fun updateFile(shell: Int, name: String): ByteArray {
-        require(source.repo.equals(UI_REPO, true))
+        require(!source.isVault && source.repo.equals(UI_REPO, true))
         return githubUi(shell, name, credential.token())
     }
-    fun cloud(secret: String = credential.token()) = ProjectCloud(
-        { method, repoPath, body -> githubApi(source, secret, method, repoPath, body) },
-        { Base64.encodeToString(it, Base64.NO_WRAP) },
-        { Base64.decode(it, Base64.DEFAULT) },
-        source,
-    )
+    fun cloud(secret: String = credential.token()): CloudVault = if (source.isVault) {
+        VaultCloud({ method, route, body -> vaultApi(source.endpoint, secret, method, route, body) }, source)
+    } else {
+        ProjectCloud(
+            { method, repoPath, body -> githubApi(source, secret, method, repoPath, body) },
+            { Base64.encodeToString(it, Base64.NO_WRAP) },
+            { Base64.decode(it, Base64.DEFAULT) },
+            source,
+        )
+    }
 
     private val seeds by lazy { if (legacy) ctx.assets.list("project-snapshot").orEmpty().toList() else emptyList() }
 
@@ -94,7 +99,7 @@ internal class ProjectStore(private val ctx: Context, val source: ProjectSource)
 
     fun remoteSha(name: String): String? = readShaMap()[name]?.takeIf { it.isNotBlank() }
 
-    fun refreshIndex(api: ProjectCloud = cloud(), force: Boolean = false): List<String> {
+    fun refreshIndex(api: CloudVault = cloud(), force: Boolean = false): List<String> {
         val snapshot = api.syncIndex(if (force) null else headSha())
         val now = System.currentTimeMillis()
         if (!snapshot.changed) {
@@ -265,4 +270,36 @@ internal class ProjectStore(private val ctx: Context, val source: ProjectSource)
         put(file(name, ".draft"), JSONObject().put("base", draft.base).put("html", draft.html).toString())
     }
     fun discard(name: String) = synchronized(draftLock) { file(name, ".draft").delete() }
+
+    fun pendingDrafts(): List<Pair<String, ProjectDraft>> {
+        val names = root.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".draft") }
+            .map { it.relativeTo(root).invariantSeparatorsPath.removeSuffix(".draft") }
+            .filter(::validProject)
+            .distinct()
+            .sorted()
+            .toList()
+        return names.mapNotNull { name -> draft(name)?.let { name to it } }
+    }
+
+    fun flushPendingDrafts(api: CloudVault = cloud()): FlushResult {
+        var synced = 0
+        var conflicts = 0
+        var failed = 0
+        for ((name, pending) in pendingDrafts()) {
+            try {
+                val saved = api.update(ProjectFile(name, pending.html), pending.base)
+                recordFile(saved)
+                synchronized(draftLock) {
+                    if (draft(name) == pending) discard(name)
+                }
+                synced++
+            } catch (_: ProjectConflict) {
+                conflicts++
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        return FlushResult(synced, conflicts, failed)
+    }
 }

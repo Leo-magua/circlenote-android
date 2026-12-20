@@ -20,6 +20,7 @@ import ResultDemo from '../ResultDemo'
 import RealNoteReader from '../components/RealNoteReader'
 import type { ResultActions } from '../ResultDemo'
 import { DEMO_VERSIONS, getVersionBlocks } from '../data/demo'
+import { cloudProviderLabel } from '../lib/githubDirectory'
 import type { GitHubAnnotationTarget } from '../services/annotations'
 import type { DemoNote, VersionId } from '../data/demo'
 
@@ -32,6 +33,7 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
   const newNote = location.state?.editNewNoteId === note.id && !artifact
   const editor = useNoteEditor(note, connector, onSaveContent, artifact?.id, newNote,onProjectChange)
   const project=note.github
+  const cloudLabel=cloudProviderLabel(project?.provider)
   const isHtmlProject=Boolean(project && (note.ext ?? '.html').toLowerCase() === '.html')
   const [raw,setRaw]=useState(false)
   const projection=useMemo(()=>isHtmlProject ? projectView(editor.draft.content) : undefined,[isHtmlProject,editor.draft.content])
@@ -56,7 +58,7 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
   const editorRef = useRef<HTMLTextAreaElement>(null)
   const syncIssue = editor.error || (editor.conflict ? '云端已有新版，请先保留草稿内容，再重新读取。' : projectError)
   const syncStatus = editor.saving ? '正在保存…' : syncIssue || editor.message
-  const sourceStatus = project && !editor.conflict && project.sha !== editor.sha ? 'GitHub' : project?.status
+  const sourceStatus = project && !editor.conflict && project.sha !== editor.sha ? cloudLabel : project?.status
   const offline = project?.connected && sourceStatus?.startsWith('离线副本')
   const syncAlert = (syncIssue ? 'error' : editor.saving ? 'saving' : editor.dirty ? 'draft' : offline ? 'error' : undefined)
   return <section className="note-page reader-page">
@@ -71,7 +73,7 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
           <button className="reader-mode-toggle" disabled={imageBusy} onClick={() => editor.setMode(editor.mode === 'preview' ? 'edit' : 'preview')} aria-label={editor.mode === 'preview' ? '切换到编辑模式' : '切换到预览模式'} title={editor.mode === 'preview' ? '编辑原文' : '预览当前内容'}>
             {editor.mode === 'preview' ? <Pencil size={15} /> : <BookOpen size={15} />}<span>{editor.mode === 'preview' ? '编辑' : '预览'}</span>
           </button>
-          {(editor.mode === 'edit' || editor.dirty) && <button className="icon-button reader-save" onClick={() => void editor.save()} disabled={!editor.dirty || editor.saving || editor.conflict || imageBusy} aria-label={editor.saving ? '正在保存' : project ? '保存到 GitHub' : '保存笔记'} title={project ? '保存到 GitHub（⌘ / Ctrl + S）' : '保存（⌘ / Ctrl + S）'}>{project ? <CloudUpload size={17} /> : <Save size={17} />}</button>}
+          {(editor.mode === 'edit' || editor.dirty) && <button className="icon-button reader-save" onClick={() => void editor.save()} disabled={!editor.dirty || editor.saving || editor.conflict || imageBusy} aria-label={editor.saving ? '正在保存' : project ? `保存到${cloudLabel}` : '保存笔记'} title={project ? `保存到${cloudLabel}（⌘ / Ctrl + S）` : '保存（⌘ / Ctrl + S）'}>{project ? <CloudUpload size={17} /> : <Save size={17} />}</button>}
         </>}
         {!note.real && <select className="reader-view-select" aria-label="内容和版本" value={tab === 'note' ? 'note' : version} onChange={(event) => {
           if (event.target.value === 'note') { setTab('note'); return }
@@ -95,8 +97,8 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
               )}
               {project && <>
                 {editor.dirty
-                  ? <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving || editor.conflict} onSelect={()=>void editor.save()}><CloudUpload size={16}/>保存到 GitHub</DropdownMenu.Item>
-                  : <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving} onSelect={onReload}><RefreshCw size={16}/>从 GitHub 刷新</DropdownMenu.Item>}
+                  ? <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving || editor.conflict} onSelect={()=>void editor.save()}><CloudUpload size={16}/>保存到{cloudLabel}</DropdownMenu.Item>
+                  : <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving} onSelect={onReload}><RefreshCw size={16}/>从{cloudLabel}刷新</DropdownMenu.Item>}
                 {editor.mode==='edit' && projection?.markdown && <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving} onSelect={()=>setRaw(!raw)}><CodeXml size={16}/>{raw?'编辑正文':'HTML 源码'}</DropdownMenu.Item>}
                 <DropdownMenu.Separator className="reader-menu-separator"/>
               </>}

@@ -49,3 +49,22 @@ test('GitHub repo URL and new note path helpers normalize user input cleanly', (
   assert.match(initialGitHubNoteContent('page.html'), /data-circlenote-page="1"/)
   assert.equal(initialGitHubNoteContent('memo.txt'), 'memo\n\n')
 })
+
+test('Self-hosted Vault sources display provider label alongside GitHub sources', () => {
+  const vault = {
+    id: 'v1',
+    provider: 'vault',
+    endpoint: 'https://vault.example.test/circlenote-vault',
+    repo: 'vault.example.test/circlenote-vault',
+    branch: '',
+    folder: '',
+    label: '阿里云私有库',
+    autoSync: true,
+    connected: true,
+    files: [{ name: 'daily/note.md', cached: true, draft: false }],
+  }
+  const [item] = directoryNotes(vault)
+  assert.equal(item.updated, '私有云')
+  assert.equal(item.ext, '.md')
+  assert.equal(item.title, 'note')
+})

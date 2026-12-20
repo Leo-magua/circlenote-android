@@ -1,5 +1,7 @@
 import type { DemoNote } from '../data/demo'
 
+export type CloudProvider = 'github' | 'vault'
+
 export interface GitHubFileEntry {
   name: string
   draft: boolean
@@ -13,6 +15,9 @@ export interface GitHubSource {
   branch: string
   folder: string
   label: string
+  provider?: CloudProvider
+  endpoint?: string
+  autoSync?: boolean
   connected: boolean
   headSha?: string
   syncedAt?: number
@@ -21,6 +26,15 @@ export interface GitHubSource {
 }
 
 const GITHUB_NOTE_EXT = /\.(html|md|markdown|txt)$/i
+
+export function isVaultSource(source?: Pick<GitHubSource, 'provider'> | CloudProvider): boolean {
+  if (!source) return false
+  return typeof source === 'string' ? source === 'vault' : source.provider === 'vault'
+}
+
+export function cloudProviderLabel(source?: Pick<GitHubSource, 'provider'> | CloudProvider): string {
+  return isVaultSource(source) ? '私有云' : 'GitHub'
+}
 
 export function githubNoteExt(path: string): string {
   const leaf = path.split('/').pop() ?? ''
@@ -37,6 +51,10 @@ export function parseGitHubRepoInput(raw: string): string {
   const urlMatch = /^(?:https?:\/\/github\.com\/|git@github\.com:)([A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}?)(?:\.git)?(?:[/?#].*)?$/i.exec(trimmed)
   if (urlMatch) return urlMatch[1]
   return trimmed.replace(/\.git$/i, '').replace(/\/+$/, '')
+}
+
+export function normalizeVaultEndpointInput(raw: string): string {
+  return raw.trim().replace(/\/+$/, '')
 }
 
 export function normalizeGitHubNotePath(raw: string): string {
@@ -57,11 +75,12 @@ export function initialGitHubNoteContent(path: string): string {
 }
 
 export function directoryNotes(source: GitHubSource): DemoNote[] {
+  const provider = cloudProviderLabel(source)
   return source.files.map(file => {
     const parts = file.name.split('/')
     const leaf = parts.pop()!
     const ext = githubNoteExt(leaf)
-    const state = file.draft ? '有草稿' : source.connected && !source.error ? 'GitHub'
+    const state = file.draft ? '有草稿' : source.connected && !source.error ? provider
       : file.cached ? '离线可读' : '尚未缓存'
     return {
       id: 'github:' + source.id + '/' + file.name,

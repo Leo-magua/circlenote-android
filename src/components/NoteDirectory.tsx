@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { BrowseDock, BrowseHeader, BrowseTitle } from './BrowseChrome'
 import type { useProjectPages } from '../hooks/useProjectPages'
-import { directoryNotes } from '../lib/githubDirectory'
+import { cloudProviderLabel, directoryNotes, isVaultSource } from '../lib/githubDirectory'
 import NoteDeleteDialog from './NoteDeleteDialog'
 import type {DeleteTarget} from './NoteDeleteDialog'
 import { GitHubNoteCreateButton, GitHubNoteDeleteDialog } from './GitHubVaultTools'
@@ -13,7 +13,7 @@ import { useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import { Link } from 'react-router'
-import { ChevronDown, ChevronRight, BookOpen, Folder, Github, Search, Settings, Server, Smartphone, X, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, BookOpen, Cloud, Folder, Github, Search, Settings, Server, Smartphone, X, MoreHorizontal, Trash2 } from 'lucide-react'
 import type { Connector, DemoNote } from '../data/demo'
 import type { SourceState } from '../services/connectors'
 
@@ -121,12 +121,13 @@ export default function NoteDirectory({ navigation, capture, github, connectors,
       {projects.map(({source,path,tree}) => {
         const key = 'github:' + source.id
         const expanded = !folds[key] || !!normalized
+        const vault = isVaultSource(source)
         if (normalized && !tree.length) return null
         return <section key={key} className="directory-source">
           <div className="source-label">
             <button className="source-toggle" aria-label={`${expanded?'折叠':'展开'}来源 ${source.label}`} aria-expanded={expanded} onClick={()=>toggleSource(key)}>
               {expanded ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
-              <Github size={14}/><span title={source.label}>{source.label}</span>
+              {vault ? <Cloud size={14}/> : <Github size={14}/>}<span title={source.label}>{source.label}</span>
               <small className="tree-count">{tree.reduce((n,item)=>n+noteCount(item),0)}</small>
             </button>
             {source.connected && <GitHubNoteCreateButton source={source} onRefresh={()=>github?.refresh(false)}/>}
@@ -140,7 +141,7 @@ export default function NoteDirectory({ navigation, capture, github, connectors,
                   const entry = source.files.find(f => f.name === note.path)
                   setDeletingGitHub({note, source, sha: entry?.sha})
                 } : undefined}/>
-            )}</ul> : <p className="source-path">{source.connected ? '目录中没有 Markdown、HTML 或文本笔记。' : '请在设置中连接 GitHub。'}</p>}
+            )}</ul> : <p className="source-path">{source.connected ? '目录中没有 Markdown、HTML 或文本笔记。' : `请在设置中连接${cloudProviderLabel(source)}。`}</p>}
           </>}
         </section>
       })}

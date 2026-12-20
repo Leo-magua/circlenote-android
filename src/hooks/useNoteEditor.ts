@@ -1,7 +1,8 @@
 import { checkProjectForPublish } from '../lib/projectProjection'
+import { cloudProviderLabel } from '../lib/githubDirectory'
 import { projectPages } from './useProjectPages'
 import { isOfflineApp } from '../lib/nativeOffline'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Connector, DemoNote } from '../data/demo'
 import { connectorBase, saveFile } from '../services/connectors'
 
@@ -9,7 +10,9 @@ interface Draft { content: string; base: string; mtime?: number }
 
 export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion?:(content:string,format:string,expectedContent:string)=>Promise<{mtime:number}>, versionId?:string, startEditing = false, onProjectChange?:()=>void) {
   const project = note.github
-  const target = {id: note.connectorId, name:note.path ?? ''}
+  const providerLabel = cloudProviderLabel(project?.provider)
+  const targetId = note.connectorId
+  const targetName = note.path ?? ''
   const [sha,setSha] = useState(project?.draft?.base ?? project?.sha ?? '')
   const [conflict] = useState(!!project?.draft && project.sha !== project.draft.base)
   const pending = useRef(Promise.resolve())
@@ -37,7 +40,10 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
   const [error, setError] = useState('')
   const busy = useRef(false)
   const mounted = useRef(true)
+  const draftRef = useRef(draft)
+  const shaRef = useRef(sha)
   const dirty = draft.content !== draft.base || (conflict && !!project?.draft)
+  useEffect(() => { draftRef.current = draft; shaRef.current = sha }, [draft, sha])
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => {
     if (!dirty) return
@@ -49,7 +55,7 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
   const persist = (next: Draft, discard = false) => {
     if (project) {
       const changed = !discard && (next.content !== next.base || conflict)
-      const task = projectPages.stage({...target,base:sha,html:changed ? next.content : undefined})
+      const task = projectPages.stage({id:targetId,name:targetName,base:shaRef.current,html:changed ? next.content : undefined})
       pending.current = task
       void task.then(()=>{
         if (discard || changed !== dirty) onProjectChange?.()
@@ -67,9 +73,10 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
   const change = (content: string) => {
     if (busy.current) return
     const next = { ...draft, content }
+    draftRef.current = next
     setDraft(next)
     setError(persist(next) ? '' : '浏览器无法保存草稿，请在离开前保存文件。')
-    setMessage(content !== next.base ? (project ? '草稿 · 尚未同步到 GitHub' : '未保存 · 草稿保留在此浏览器') : '')
+    setMessage(content !== next.base ? (project ? `草稿 · 尚未同步到${providerLabel}` : '未保存 · 草稿保留在此浏览器') : '')
   }
   const discard = async () => {
     if (project) {
@@ -81,24 +88,65 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
     setError(persist(next) ? '' : '草稿缓存无法清除，请检查浏览器存储。')
     return true
   }
+  const publishCloud = useCallback(async (auto: boolean) => {
+    if (!project || busy.current) return
+    const snapshot = draftRef.current
+    const currentSha = shaRef.current
+    if (snapshot.content === snapshot.base && !(conflict && project.draft)) return
+    if (conflict) {
+      if (!auto) setError('云端已变更。请复制要保留的修改，再通过更多操作放弃草稿并重新读取。')
+      return
+    }
+    busy.current = true
+    if (mounted.current) { setSaving(true); setError('') }
+    try {
+      if ((note.ext ?? '.html').toLowerCase() === '.html') checkProjectForPublish(snapshot.base, snapshot.content)
+      await pending.current
+      const result = await projectPages.publish({
+        id: targetId,
+        name: targetName,
+        base: currentSha,
+        html: snapshot.content,
+        silent: auto || Boolean(project.autoSync),
+      })
+      if (!result.cancelled && result.sha) {
+        shaRef.current = result.sha
+        if (mounted.current) {
+          setSha(result.sha)
+          setDraft(prev => prev.content === snapshot.content
+            ? {content: snapshot.content, base: snapshot.content, mtime: undefined}
+            : {content: prev.content, base: snapshot.content, mtime: undefined})
+          if (!auto) setMode('preview')
+          setMessage(auto ? `已自动同步到${providerLabel}` : `已同步到${providerLabel}`)
+          onProjectChange?.()
+        }
+      }
+    } catch (e) {
+      if (mounted.current) setError(e instanceof Error ? e.message : '提交失败，草稿已保留。')
+    } finally {
+      busy.current = false
+      if (mounted.current) setSaving(false)
+    }
+  }, [project, conflict, note.ext, targetId, targetName, providerLabel, onProjectChange])
+
+  // Auto-sync debounced push and background-transition flush when source has autoSync enabled.
+  useEffect(() => {
+    if (!project?.autoSync || !project.connected || conflict || !dirty) return
+    const timer = window.setTimeout(() => { void publishCloud(true) }, 3500)
+    return () => window.clearTimeout(timer)
+  }, [project?.autoSync, project?.connected, conflict, dirty, draft.content, publishCloud])
+
+  useEffect(() => {
+    if (!project?.autoSync || !project.connected || conflict) return
+    const onHide = () => { if (document.hidden && draftRef.current.content !== draftRef.current.base) void publishCloud(true) }
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [project?.autoSync, project?.connected, conflict, publishCloud])
+
   const save = async () => {
     if (!editable || !dirty || busy.current) return
     if (project) {
-      if (conflict) { setError('云端已变更。请复制要保留的修改，再通过更多操作放弃草稿并重新读取。'); return }
-      busy.current = true; setSaving(true); setError('')
-      try {
-        if ((note.ext ?? '.html').toLowerCase() === '.html') checkProjectForPublish(draft.base,draft.content)
-        await pending.current
-        const result = await projectPages.publish({...target,base:sha,html:draft.content})
-        if (!result.cancelled && result.sha) {
-          setDraft({content:draft.content,base:draft.content,mtime:undefined})
-          setSha(result.sha)
-          setMode('preview')
-          setMessage('已同步到 GitHub')
-          onProjectChange?.()
-        }
-      } catch (e) { setError(e instanceof Error ? e.message : '提交失败，草稿已保留。') }
-      finally { busy.current = false; setSaving(false) }
+      await publishCloud(false)
       return
     }
     if (!connector) return

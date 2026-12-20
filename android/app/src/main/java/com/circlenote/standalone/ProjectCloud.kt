@@ -18,6 +18,8 @@ internal class ProjectConflict(message: String) : ProjectFailure(message)
 internal const val MAX_PROJECT = 1_000_000
 internal const val MAX_API_RESPONSE = 6_000_000
 internal const val PROJECT_REPO = "example/notes"
+internal const val PROVIDER_GITHUB = "github"
+internal const val PROVIDER_VAULT = "vault"
 private const val ANNOTATIONS_DIR = ".circlenote/annotations"
 private val NOTE_EXTENSIONS = setOf(".html", ".md", ".markdown", ".txt")
 private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
@@ -43,21 +45,83 @@ internal fun noteExtension(name: String): String {
     return if (dot <= 0) "" else leaf.substring(dot).lowercase()
 }
 
+internal interface CloudVault {
+    fun syncIndex(knownHeadSha: String? = null): ProjectIndexSnapshot
+    fun read(name: String): ProjectFile
+    fun create(draft: ProjectFile): ProjectFile
+    fun update(draft: ProjectFile, base: String): ProjectFile
+    fun delete(name: String, expectedSha: String): String
+    fun readAnnotations(name: String): AnnotationSnapshot
+    fun writeAnnotations(name: String, changes: JSONArray, importLegacy: Boolean = false): AnnotationSnapshot
+}
+
 internal data class ProjectSource(
-    val repo: String = PROJECT_REPO, val branch: String = "main", val folder: String = "projects",
-    val label: String = repo.substringAfter('/')
+    val repo: String = PROJECT_REPO,
+    val branch: String = "main",
+    val folder: String = "projects",
+    val label: String = repo.substringAfter('/'),
+    val provider: String = PROVIDER_GITHUB,
+    val endpoint: String = "",
+    val autoSync: Boolean = false,
 ) {
     init {
-        require(Regex("[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}").matches(repo) && !repo.substringAfter('/').startsWith("."))
-        require(safePath(branch) && branch.none { it.isWhitespace() || it in "~^:*[" } && ".." !in branch)
+        require(provider == PROVIDER_GITHUB || provider == PROVIDER_VAULT)
         require(folder.isEmpty() || safePath(folder))
         require(label.isNotBlank() && label.length <= 80 && label.none { it.isISOControl() })
+        if (provider == PROVIDER_GITHUB) {
+            require(Regex("[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}").matches(repo) && !repo.substringAfter('/').startsWith("."))
+            require(safePath(branch) && branch.none { it.isWhitespace() || it in "~^:*[" } && ".." !in branch)
+        } else {
+            normalizeVaultEndpoint(endpoint)
+        }
     }
-    val id get() = blobId(repo.lowercase() + "\u0000" + branch + "\u0000" + folder)
+    val isVault get() = provider == PROVIDER_VAULT
+    val uniqueKey get() = if (isVault) "vault:${endpoint.trimEnd('/').lowercase()}:${folder.lowercase()}" else "github:${repo.lowercase()}"
+    val id get() = if (isVault) {
+        blobId("vault\u0000" + endpoint.trimEnd('/').lowercase() + "\u0000" + folder)
+    } else {
+        blobId(repo.lowercase() + "\u0000" + branch + "\u0000" + folder)
+    }
     val prefix get() = if (folder.isEmpty()) "" else "$folder/"
-    fun json() = JSONObject().put("repo", repo).put("branch", branch).put("folder", folder).put("label", label).put("id", id)
+    val displayLocation get() = if (isVault) endpoint.removePrefix("https://") else repo
+    fun json(): JSONObject = JSONObject()
+        .put("repo", repo)
+        .put("branch", branch)
+        .put("folder", folder)
+        .put("label", label)
+        .put("provider", provider)
+        .put("endpoint", endpoint)
+        .put("autoSync", autoSync)
+        .put("id", id)
     companion object {
-        fun parse(obj: JSONObject) = ProjectSource(obj.getString("repo"), obj.getString("branch"), obj.getString("folder"), obj.getString("label"))
+        fun parse(obj: JSONObject): ProjectSource {
+            val provider = obj.optString("provider", PROVIDER_GITHUB).ifBlank { PROVIDER_GITHUB }
+            val folder = obj.optString("folder", "")
+            val autoSync = obj.optBoolean("autoSync", false)
+            if (provider == PROVIDER_VAULT) {
+                val endpoint = normalizeVaultEndpoint(obj.getString("endpoint"))
+                val defaultLabel = folder.substringAfterLast('/').ifBlank { "私有云 Vault" }
+                val label = obj.optString("label", "").trim().ifBlank { defaultLabel }
+                return ProjectSource(
+                    repo = endpoint.removePrefix("https://"),
+                    branch = "",
+                    folder = folder,
+                    label = label,
+                    provider = PROVIDER_VAULT,
+                    endpoint = endpoint,
+                    autoSync = autoSync,
+                )
+            }
+            return ProjectSource(
+                repo = obj.getString("repo"),
+                branch = obj.getString("branch"),
+                folder = folder,
+                label = obj.getString("label"),
+                provider = PROVIDER_GITHUB,
+                endpoint = "",
+                autoSync = autoSync,
+            )
+        }
     }
 }
 
@@ -137,7 +201,7 @@ internal class ProjectCloud(
     private val encode: (ByteArray) -> String,
     private val decode: (String) -> ByteArray,
     private val source: ProjectSource = ProjectSource(),
-) {
+) : CloudVault {
     constructor(
         request: (String, String?) -> String,
         encode: (ByteArray) -> String,
@@ -171,7 +235,7 @@ internal class ProjectCloud(
     }
     private fun annotationContentsPath(name: String) = contentsPath(encodePath(annotationRelPath(name)))
 
-    fun syncIndex(knownHeadSha: String? = null): ProjectIndexSnapshot {
+    override fun syncIndex(knownHeadSha: String?): ProjectIndexSnapshot {
         val treeSnapshot = try {
             syncViaGitTree(knownHeadSha)
         } catch (_: UnsupportedOperationException) {
@@ -256,7 +320,7 @@ internal class ProjectCloud(
 
     fun list(): List<String> = syncIndex(null).entries.map { it.path }
 
-    fun read(name: String): ProjectFile {
+    override fun read(name: String): ProjectFile {
         val data = JSONObject(api("GET", noteContentsPath(name) + ref, null))
         if (data.optString("type") != "file" || data.optString("path") != source.prefix + name ||
             data.optString("encoding") != "base64" || data.optInt("size") > MAX_PROJECT)
@@ -264,7 +328,7 @@ internal class ProjectCloud(
         return ProjectFile(name, String(decode(data.getString("content")), Charsets.UTF_8), data.getString("sha"))
     }
 
-    fun create(draft: ProjectFile): ProjectFile {
+    override fun create(draft: ProjectFile): ProjectFile {
         val body = JSONObject()
             .put("branch", source.branch)
             .put("message", "CircleNote 新建 " + draft.name)
@@ -282,7 +346,7 @@ internal class ProjectCloud(
         return saved
     }
 
-    fun update(draft: ProjectFile, base: String): ProjectFile {
+    override fun update(draft: ProjectFile, base: String): ProjectFile {
         val current = read(draft.name)
         if (current.html == draft.html) return current // Previous PUT may have timed out.
         if (current.sha != base) throw ProjectConflict("云端有更新，未覆盖。草稿已保留，请刷新并对照新版。")
@@ -298,7 +362,7 @@ internal class ProjectCloud(
         return saved
     }
 
-    fun delete(name: String, expectedSha: String): String {
+    override fun delete(name: String, expectedSha: String): String {
         val current = read(name)
         if (current.sha != expectedSha) throw ProjectConflict("云端内容已变化，未删除。请刷新后再确认。")
         val body = JSONObject()
@@ -322,7 +386,7 @@ internal class ProjectCloud(
         api("DELETE", annotationContentsPath(name), body.toString())
     }
 
-    fun readAnnotations(name: String): AnnotationSnapshot {
+    override fun readAnnotations(name: String): AnnotationSnapshot {
         val raw = try {
             api("GET", annotationContentsPath(name) + ref, null)
         } catch (_: ProjectNotFound) {
@@ -342,7 +406,7 @@ internal class ProjectCloud(
         return AnnotationSnapshot(sha = sha, revision = rev, annotations = list)
     }
 
-    fun writeAnnotations(name: String, changes: JSONArray, importLegacy: Boolean = false): AnnotationSnapshot {
+    override fun writeAnnotations(name: String, changes: JSONArray, importLegacy: Boolean): AnnotationSnapshot {
         for (attempt in 0..1) {
             val current = readAnnotations(name)
             val merged = mergeAnnotationList(current.annotations, changes, importLegacy)

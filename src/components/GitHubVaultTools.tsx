@@ -4,7 +4,7 @@ import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import { Plus, X } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { projectPages } from '../hooks/useProjectPages'
-import { initialGitHubNoteContent, normalizeGitHubNotePath } from '../lib/githubDirectory'
+import { cloudProviderLabel, initialGitHubNoteContent, isVaultSource, normalizeGitHubNotePath } from '../lib/githubDirectory'
 import type { GitHubSource } from '../lib/githubDirectory'
 import type { DemoNote } from '../data/demo'
 
@@ -14,6 +14,7 @@ export function GitHubNoteCreateButton({ source, onRefresh }: { source: GitHubSo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const vault = isVaultSource(source)
 
   async function create() {
     if (busy) return
@@ -61,7 +62,9 @@ export function GitHubNoteCreateButton({ source, onRefresh }: { source: GitHubSo
               <div>
                 <Dialog.Title>新建云端笔记</Dialog.Title>
                 <Dialog.Description>
-                  将直接提交到 {source.repo}（{source.branch}），支持子目录，默认 .md 后缀。
+                  {vault
+                    ? `将直接保存到私有云 ${source.label}，支持子目录，默认 .md 后缀。`
+                    : `将直接提交到 ${source.repo}（${source.branch}），支持子目录，默认 .md 后缀。`}
                 </Dialog.Description>
               </div>
               <button className="icon-button" aria-label="关闭新建云端笔记" disabled={busy} onClick={() => setOpen(false)}>
@@ -83,7 +86,7 @@ export function GitHubNoteCreateButton({ source, onRefresh }: { source: GitHubSo
               <div className="form-actions">
                 <button type="button" className="paper-button" disabled={busy} onClick={() => setOpen(false)}>取消</button>
                 <button className="paper-button primary" disabled={busy || !name.trim()}>
-                  {busy ? '正在创建…' : '创建并提交'}
+                  {busy ? '正在创建…' : '创建并保存'}
                 </button>
               </div>
             </form>
@@ -114,6 +117,8 @@ export function GitHubNoteDeleteDialog({
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const vault = isVaultSource(target?.source)
+  const provider = cloudProviderLabel(target?.source)
 
   async function remove() {
     if (!target || busy || !target.note.path) return
@@ -140,9 +145,11 @@ export function GitHubNoteDeleteDialog({
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="editor-dialog-overlay" />
         <AlertDialog.Content className="editor-dialog" onEscapeKeyDown={e => { if (busy) e.preventDefault() }}>
-          <AlertDialog.Title>从 GitHub 删除“{target?.note.path?.split('/').pop()}”？</AlertDialog.Title>
+          <AlertDialog.Title>从{provider}删除“{target?.note.path?.split('/').pop()}”？</AlertDialog.Title>
           <AlertDialog.Description>
-            将从 {target?.source.repo}（{target?.source.branch}）删除该文件及本机草稿；历史版本仍保留在 Git 提交记录中，可随时找回。
+            {vault
+              ? `将把该文件移入私有云服务端回收站（.trash），并清理本机草稿。`
+              : `将从 ${target?.source.repo}（${target?.source.branch}）删除该文件及本机草稿；历史版本仍保留在 Git 提交记录中，可随时找回。`}
           </AlertDialog.Description>
           {target && error && <p role="alert" className="interaction-error">{error}</p>}
           <div className="form-actions">
