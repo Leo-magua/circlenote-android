@@ -4,6 +4,7 @@ import { useNotebookSync } from './hooks/useNotebookSync'
 import { useUiUpdates } from './hooks/useUiUpdates'
 import { FolderClosed, History, SquarePen } from 'lucide-react'
 import ResultTimeline from './components/ResultTimeline'
+import { usesSourceFolders } from './lib/notebookFolders'
 import NotebookJot from './components/NotebookJot'
 import './components/ResultTimeline.css'
 import { NotebookLinksContext } from './context/notebookLinks'
@@ -213,7 +214,7 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
     {draft&&<ArtifactComposer key={draft.noteId+draft.parentId} draft={draft} source={draft.source} onClose={()=>setDraft(null)} onSave={saveDraft} onGenerate={generate}/>}
     {historyOpen&&note&&<ArtifactHistory ledger={artifacts[note.id]??emptyLedger} selectedVersion={activeVersion} error={connector?artifactErrors[connector.id]:undefined} onRefresh={()=>setArtifactRevision(v=>v+1)} onClose={()=>setHistoryOpen(false)} onSelect={version=>{setHistoryOpen(false);navigate(`/note/${encodeURIComponent(note.id)}?version=${version??'original'}`)}} onRollback={version=>{setRestoring({note,version});setRestoreError('');setRestoreRequest(conversationId())}}/>}
     <AlertDialog.Root open={!!restoring} onOpenChange={open=>{if(!open&&!restoreBusy)setRestoring(null)}}><AlertDialog.Portal><AlertDialog.Overlay className="editor-dialog-overlay confirm-dialog-overlay"/><AlertDialog.Content className="editor-dialog confirm-dialog" onEscapeKeyDown={e=>{if(restoreBusy)e.preventDefault()}}><AlertDialog.Title>回退到 V{restoring?.version.number}？</AlertDialog.Title><AlertDialog.Description>将当前内容切换为该历史版本，并恢复该版本的批注。现有内容仍保留在历史中；回退不新建版本。</AlertDialog.Description>{restoreError&&<p role="alert" className="interaction-error">{restoreError}</p>}<div className="form-actions"><AlertDialog.Cancel disabled={restoreBusy} className="paper-button">取消</AlertDialog.Cancel><button className="paper-button primary" disabled={restoreBusy} onClick={()=>void restoreVersion()}>{restoreBusy?'正在回退…':'确认回退'}</button></div></AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>
-    {jot&&<NotebookJot notes={notes} connectors={connectors} refresh={()=>{refreshWorkspace();void primarySync.syncNow()}} close={()=>setJot(false)}/>}
+    {jot&&<NotebookJot grouped={usesSourceFolders(primarySync.status)} notes={notes} connectors={connectors} refresh={()=>{refreshWorkspace();void primarySync.syncNow()}} close={()=>setJot(false)}/>}
     {(overview || (expanded ? directoryOpen : !id)) && directory}
     {expanded&&!overview&&directoryOpen&&resizeHandle}
     {directorySizing.resizing&&<div className="directory-resize-shield" aria-hidden="true"/>}

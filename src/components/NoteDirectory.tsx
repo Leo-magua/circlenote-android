@@ -1,3 +1,4 @@
+import { sourceFolders, usesSourceFolders } from '../lib/notebookFolders'
 import type { ReactNode } from 'react'
 import { BrowseDock, BrowseHeader, BrowseTitle } from './BrowseChrome'
 import type { useProjectPages } from '../hooks/useProjectPages'
@@ -19,11 +20,11 @@ import type { Connector, DemoNote } from '../data/demo'
 import type { SourceState } from '../services/connectors'
 
 interface DirectoryNode { name: string; path: string; note?: DemoNote; children: DirectoryNode[] }
-function buildTree(notes: DemoNote[]): DirectoryNode[] {
+function buildTree(notes: DemoNote[], grouped: boolean): DirectoryNode[] {
   const roots: DirectoryNode[] = []
   for (const note of notes) {
     let children = roots; let path = ''
-    for (const name of note.folders) {
+    for (const name of grouped ? sourceFolders(note.folders) : note.folders) {
       path += `/${name}`
       let folder = children.find((node) => node.path === path)
       if (!folder) { folder = { name, path, children: [] }; children.push(folder) }
@@ -94,11 +95,13 @@ export default function NoteDirectory({ navigation, capture, github, primarySync
   const [removing, setRemoving] = useState<Connector | null>(null)
   const normalized = query.trim().toLowerCase()
   const directories = connectors.filter(c=>sources[c.id]?.status==='ready').map((connector) => {
-    const tree = buildTree(notes.filter((note) => note.connectorId === connector.id))
-    return { connector, state: sources[connector.id], tree: `${connector.name} ${connector.path}`.toLowerCase().includes(normalized) ? tree : filterTree(tree, normalized) }
+    const isPrimaryLocal = isOfflineApp && connectorBase(connector) === window.location.origin && connector.path === 'CircleNote'
+    const grouped = isPrimaryLocal && usesSourceFolders(primarySync?.status)
+    const tree = buildTree(notes.filter((note) => note.connectorId === connector.id), grouped)
+    return { connector, isPrimaryLocal, grouped, state: sources[connector.id], tree: `${connector.name} ${connector.path}`.toLowerCase().includes(normalized) ? tree : filterTree(tree, normalized) }
   })
   const projects = (github?.sources??[]).map(source => {
-    const tree = buildTree(directoryNotes(source))
+    const tree = buildTree(directoryNotes(source), usesSourceFolders(source))
     const path = [source.repo,source.folder].filter(Boolean).join('/')
     const match = `github ${source.label} ${path}`.toLowerCase().includes(normalized)
     return {source, path, tree: match ? tree : filterTree(tree,normalized)}
@@ -122,10 +125,9 @@ export default function NoteDirectory({ navigation, capture, github, primarySync
       {error && <p className="status-message status-failure" role="alert">{error}</p>}
       {primarySync?.error && <p className="status-message status-failure" role="alert">{primarySync.error}</p>}
       {github?.error && <p className="status-message status-failure" role="alert">{github.error}</p>}
-      {directories.filter(item=>!normalized || item.tree.length).map(({ connector, state, tree }) => {
-        const isPrimaryLocal = isOfflineApp && connectorBase(connector) === window.location.origin && connector.path === 'CircleNote'
+      {directories.filter(item=>!normalized || item.tree.length).map(({ connector, state, tree, isPrimaryLocal, grouped }) => {
         const displayName = connector.name==='手机本地笔记' || connector.name==='本地笔记' ? (primarySync?.status?.connected ? '笔记' : '本地笔记') : connector.name
-        return <section key={connector.id} className="directory-source"><div className="source-label"><button className="source-toggle" aria-label={`${folds[connector.id]&&!normalized?'展开':'折叠'}来源 ${connector.name}`} aria-expanded={!folds[connector.id]||!!normalized} onClick={()=>toggleSource(connector.id)}>{folds[connector.id]&&!normalized?<ChevronRight size={14}/>:<ChevronDown size={14}/>}{isPrimaryLocal && primarySync?.status?.connected ? <Cloud size={16}/> : isOfflineApp && connectorBase(connector) === window.location.origin ? <Smartphone size={17}/> : <Server size={16}/>}<span title={displayName}>{displayName}</span>{isPrimaryLocal && syncBadge && <small className="tree-count">{syncBadge}</small>}</button>{isOfflineApp&&connectorBase(connector)===window.location.origin&&<LocalNoteCreateButton connector={connector} onRefresh={()=>{onRefresh(); void primarySync?.syncNow()}}/>}<DropdownMenu.Root modal={false}><DropdownMenu.Trigger asChild><button className="icon-button source-menu-trigger" aria-label={`${connector.name} 来源操作`}><MoreHorizontal size={16}/></button></DropdownMenu.Trigger><DropdownMenu.Portal><DropdownMenu.Content className="reader-menu" sideOffset={4} align="end"><DropdownMenu.Item asChild><Link className="reader-menu-item" to={`/settings/connectors/${encodeURIComponent(connector.id)}/edit`}><Settings size={15}/>编辑来源</Link></DropdownMenu.Item><DropdownMenu.Item className="reader-menu-item" onSelect={()=>setRemoving(connector)}><Trash2 size={15}/>移除来源</DropdownMenu.Item></DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root></div>{(!folds[connector.id]||!!normalized)&&<>{(!isOfflineApp||connectorBase(connector)!==window.location.origin)&&<p className="source-path directory-source-path" title={connector.path}>{connector.path}</p>}{state?.status === 'error' ? <p className="directory-source-error" role="alert">{state.message}<Link to={`/settings/connectors/${encodeURIComponent(connector.id)}/edit`}>检查配置</Link></p> : state?.status === 'loading' ? <p className="source-path" role="status">正在读取目录…</p> : tree.length ? <ul className="tree-root">{tree.map((node) => <TreeItem key={node.path} node={node} selectedId={selectedId} searching={!!normalized} onSelect={onSelect} onDelete={isOfflineApp&&connectorBase(connector)===window.location.origin?note=>setDeleting({note,connector}):undefined} />)}</ul> : <p className="source-path">{normalized ? '没有匹配的笔记。' : '目录中没有 Markdown、HTML 或文本笔记。'}</p>}</>}</section>
+        return <section key={connector.id} className="directory-source"><div className="source-label"><button className="source-toggle" aria-label={`${folds[connector.id]&&!normalized?'展开':'折叠'}来源 ${connector.name}`} aria-expanded={!folds[connector.id]||!!normalized} onClick={()=>toggleSource(connector.id)}>{folds[connector.id]&&!normalized?<ChevronRight size={14}/>:<ChevronDown size={14}/>}{isPrimaryLocal && primarySync?.status?.connected ? <Cloud size={16}/> : isOfflineApp && connectorBase(connector) === window.location.origin ? <Smartphone size={17}/> : <Server size={16}/>}<span title={displayName}>{displayName}</span>{isPrimaryLocal && syncBadge && <small className="tree-count">{syncBadge}</small>}</button>{isOfflineApp&&connectorBase(connector)===window.location.origin&&<LocalNoteCreateButton connector={connector} grouped={grouped} onRefresh={()=>{onRefresh(); void primarySync?.syncNow()}}/>}<DropdownMenu.Root modal={false}><DropdownMenu.Trigger asChild><button className="icon-button source-menu-trigger" aria-label={`${connector.name} 来源操作`}><MoreHorizontal size={16}/></button></DropdownMenu.Trigger><DropdownMenu.Portal><DropdownMenu.Content className="reader-menu" sideOffset={4} align="end"><DropdownMenu.Item asChild><Link className="reader-menu-item" to={`/settings/connectors/${encodeURIComponent(connector.id)}/edit`}><Settings size={15}/>编辑来源</Link></DropdownMenu.Item><DropdownMenu.Item className="reader-menu-item" onSelect={()=>setRemoving(connector)}><Trash2 size={15}/>移除来源</DropdownMenu.Item></DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root></div>{(!folds[connector.id]||!!normalized)&&<>{(!isOfflineApp||connectorBase(connector)!==window.location.origin)&&<p className="source-path directory-source-path" title={connector.path}>{connector.path}</p>}{state?.status === 'error' ? <p className="directory-source-error" role="alert">{state.message}<Link to={`/settings/connectors/${encodeURIComponent(connector.id)}/edit`}>检查配置</Link></p> : state?.status === 'loading' ? <p className="source-path" role="status">正在读取目录…</p> : tree.length ? <ul className="tree-root">{tree.map((node) => <TreeItem key={node.path} node={node} selectedId={selectedId} searching={!!normalized} onSelect={onSelect} onDelete={isOfflineApp&&connectorBase(connector)===window.location.origin?note=>setDeleting({note,connector}):undefined} />)}</ul> : <p className="source-path">{normalized ? '没有匹配的笔记。' : '目录中没有 Markdown、HTML 或文本笔记。'}</p>}</>}</section>
       })}
       {projects.map(({source,path,tree}) => {
         const key = 'github:' + source.id

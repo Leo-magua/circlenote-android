@@ -5,6 +5,7 @@ import { Plus, X } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { projectPages } from '../hooks/useProjectPages'
 import { cloudProviderLabel, initialGitHubNoteContent, isVaultSource, normalizeGitHubNotePath } from '../lib/githubDirectory'
+import { phoneNotePath, phoneFolder, usesSourceFolders } from '../lib/notebookFolders'
 import type { GitHubSource } from '../lib/githubDirectory'
 import type { DemoNote } from '../data/demo'
 
@@ -15,11 +16,13 @@ export function GitHubNoteCreateButton({ source, onRefresh }: { source: GitHubSo
   const [error, setError] = useState('')
   const navigate = useNavigate()
   const vault = isVaultSource(source)
+  const grouped = usesSourceFolders(source)
 
   async function create() {
     if (busy) return
-    const path = normalizeGitHubNotePath(name)
-    if (!path) return
+    const normalized = normalizeGitHubNotePath(name)
+    if (!normalized) return
+    const path = grouped ? phoneNotePath(normalized) : normalized
     setBusy(true)
     setError('')
     try {
@@ -62,7 +65,7 @@ export function GitHubNoteCreateButton({ source, onRefresh }: { source: GitHubSo
               <div>
                 <Dialog.Title>新建云端笔记</Dialog.Title>
                 <Dialog.Description>
-                  {vault
+                  {grouped ? '默认保存到「' + phoneFolder + '」，支持子目录，默认 .md 后缀。' : vault
                     ? `将直接保存到私有云 ${source.label}，支持子目录，默认 .md 后缀。`
                     : `将直接提交到 ${source.repo}（${source.branch}），支持子目录，默认 .md 后缀。`}
                 </Dialog.Description>

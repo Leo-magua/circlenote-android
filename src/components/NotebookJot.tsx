@@ -10,10 +10,11 @@ import { pcNotebook } from '../lib/pcNotebook'
 import { connectorRequest } from '../services/connectorRequest'
 import { conversationId } from '../lib/chatSessions'
 import { isProgressFile } from '../lib/resultTimeline'
+import { phoneNotePath } from '../lib/notebookFolders'
 import EditorVoiceInput from './EditorVoiceInput'
 
 const draftKey=pcNotebook?'circlenote.quick-jot.pc.v1':'circlenote.quick-jot.v1'
-export default function NotebookJot({notes,connectors,close,refresh}:{notes:DemoNote[];connectors:Connector[];close:()=>void;refresh:()=>void}){
+export default function NotebookJot({notes,connectors,close,refresh,grouped}:{grouped:boolean;notes:DemoNote[];connectors:Connector[];close:()=>void;refresh:()=>void}){
   const navigate=useNavigate(),editor=useRef<HTMLTextAreaElement>(null)
   const [text,setText]=useState(()=>{try{return sessionStorage.getItem(draftKey)||''}catch{return ''}})
   const [target,setTarget]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -46,7 +47,9 @@ export default function NotebookJot({notes,connectors,close,refresh}:{notes:Demo
         const project=await resolveProject(connector)
         if(!created.current || created.current.connectorId!==connector.id){
           const base=[...title].filter(ch=>ch.charCodeAt(0)>=32&&!'\\/:*?"<>|.'.includes(ch)).join('').slice(0,32)||'记一笔'
-          created.current={connectorId:connector.id,path:(isOfflineApp&&connectorBase(connector)===location.origin?'拾念/记一笔/'+day+'/':'')+base+'-'+crypto.randomUUID().slice(0,8)+'.md'}
+          const local=isOfflineApp&&connectorBase(connector)===location.origin
+          const path=(local?'拾念/记一笔/'+day+'/':'')+base+'-'+crypto.randomUUID().slice(0,8)+'.md'
+          created.current={connectorId:connector.id,path:local&&grouped&&connector.path==='CircleNote'?phoneNotePath(path):path}
         }
         const file=created.current
         id=connector.id+':'+file.path
