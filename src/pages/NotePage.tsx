@@ -20,9 +20,11 @@ import ResultDemo from '../ResultDemo'
 import RealNoteReader from '../components/RealNoteReader'
 import type { ResultActions } from '../ResultDemo'
 import { DEMO_VERSIONS, getVersionBlocks } from '../data/demo'
+import { cloudProviderLabel } from '../lib/githubDirectory'
+import type { GitHubAnnotationTarget } from '../services/annotations'
 import type { DemoNote, VersionId } from '../data/demo'
 
-export default function NotePage({ onProjectChange, onProjectBusy, projectError, note, connector, onReload, onToggleDirectory, directoryVisible, expanded, artifact, onSaveArtifact, artifactTask, onCancelArtifact, onHistory, historical, onSaveContent }: { onProjectChange?:()=>void; onProjectBusy?:(busy:boolean)=>void; projectError?:string; note: DemoNote; connector?: Connector; onReload?: () => void; onToggleDirectory: () => void; directoryVisible: boolean; expanded: boolean; artifact?:ArtifactDetail; onSaveArtifact?:(draft:ArtifactDraft)=>void;artifactTask?:ArtifactTask;onCancelArtifact?:()=>void;onHistory?:()=>void;onEditCurrent?:()=>void;historical?:boolean;onSaveContent?:(content:string,format:string,expectedContent:string)=>Promise<{mtime:number}> }) {
+export default function NotePage({ onProjectChange, onProjectBusy, projectError, githubAnnotations, note, connector, onReload, onToggleDirectory, directoryVisible, expanded, artifact, onSaveArtifact, artifactTask, onCancelArtifact, onHistory, historical, onSaveContent }: { onProjectChange?:()=>void; onProjectBusy?:(busy:boolean)=>void; projectError?:string; githubAnnotations?:GitHubAnnotationTarget; note: DemoNote; connector?: Connector; onReload?: () => void; onToggleDirectory: () => void; directoryVisible: boolean; expanded: boolean; artifact?:ArtifactDetail; onSaveArtifact?:(draft:ArtifactDraft)=>void;artifactTask?:ArtifactTask;onCancelArtifact?:()=>void;onHistory?:()=>void;onEditCurrent?:()=>void;historical?:boolean;onSaveContent?:(content:string,format:string,expectedContent:string)=>Promise<{mtime:number}> }) {
   const [annotationsVisible,setAnnotationsVisible]=useState(()=>{try{return localStorage.getItem('circlenote.annotations-visible.v1')!=='0'}catch{return true}})
   const revealAnnotations=useCallback(()=>setAnnotationsVisible(true),[])
   useEffect(()=>{try{localStorage.setItem('circlenote.annotations-visible.v1',annotationsVisible?'1':'0')}catch{/* Visibility does not affect saved annotations. */}},[annotationsVisible])
@@ -31,8 +33,10 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
   const newNote = location.state?.editNewNoteId === note.id && !artifact
   const editor = useNoteEditor(note, connector, onSaveContent, artifact?.id, newNote,onProjectChange)
   const project=note.github
+  const cloudLabel=cloudProviderLabel(project?.provider)
+  const isHtmlProject=Boolean(project && (note.ext ?? '.html').toLowerCase() === '.html')
   const [raw,setRaw]=useState(false)
-  const projection=useMemo(()=>project ? projectView(editor.draft.content) : undefined,[project,editor.draft.content])
+  const projection=useMemo(()=>isHtmlProject ? projectView(editor.draft.content) : undefined,[isHtmlProject,editor.draft.content])
   const markdown=!raw && projection?.markdown
   useEffect(()=>{onProjectBusy?.(editor.dirty||editor.saving||editor.mode==='edit')},[editor.dirty,editor.saving,editor.mode,onProjectBusy])
   const pageEditing = !project && note.ext === '.html' && isPageNote(note.original)
@@ -54,7 +58,7 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
   const editorRef = useRef<HTMLTextAreaElement>(null)
   const syncIssue = editor.error || (editor.conflict ? '云端已有新版，请先保留草稿内容，再重新读取。' : projectError)
   const syncStatus = editor.saving ? '正在保存…' : syncIssue || editor.message
-  const sourceStatus = project && !editor.conflict && project.sha !== editor.sha ? 'GitHub' : project?.status
+  const sourceStatus = project && !editor.conflict && project.sha !== editor.sha ? cloudLabel : project?.status
   const offline = project?.connected && sourceStatus?.startsWith('离线副本')
   const syncAlert = (syncIssue ? 'error' : editor.saving ? 'saving' : editor.dirty ? 'draft' : offline ? 'error' : undefined)
   return <section className="note-page reader-page">
@@ -69,7 +73,7 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
           <button className="reader-mode-toggle" disabled={imageBusy} onClick={() => editor.setMode(editor.mode === 'preview' ? 'edit' : 'preview')} aria-label={editor.mode === 'preview' ? '切换到编辑模式' : '切换到预览模式'} title={editor.mode === 'preview' ? '编辑原文' : '预览当前内容'}>
             {editor.mode === 'preview' ? <Pencil size={15} /> : <BookOpen size={15} />}<span>{editor.mode === 'preview' ? '编辑' : '预览'}</span>
           </button>
-          {!project && (editor.mode === 'edit' || editor.dirty) && <button className="icon-button reader-save" onClick={() => void editor.save()} disabled={!editor.dirty || editor.saving || imageBusy} aria-label={editor.saving ? '正在保存' : '保存笔记'} title="保存（⌘ / Ctrl + S）"><Save size={17} /></button>}
+          {(editor.mode === 'edit' || editor.dirty) && <button className="icon-button reader-save" onClick={() => void editor.save()} disabled={!editor.dirty || editor.saving || editor.conflict || imageBusy} aria-label={editor.saving ? '正在保存' : project ? `保存到${cloudLabel}` : '保存笔记'} title={project ? `保存到${cloudLabel}（⌘ / Ctrl + S）` : '保存（⌘ / Ctrl + S）'}>{project ? <CloudUpload size={17} /> : <Save size={17} />}</button>}
         </>}
         {!note.real && <select className="reader-view-select" aria-label="内容和版本" value={tab === 'note' ? 'note' : version} onChange={(event) => {
           if (event.target.value === 'note') { setTab('note'); return }
@@ -93,8 +97,8 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
               )}
               {project && <>
                 {editor.dirty
-                  ? <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving || editor.conflict} onSelect={()=>void editor.save()}><CloudUpload size={16}/>保存到 GitHub</DropdownMenu.Item>
-                  : <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving} onSelect={onReload}><RefreshCw size={16}/>从 GitHub 刷新</DropdownMenu.Item>}
+                  ? <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving || editor.conflict} onSelect={()=>void editor.save()}><CloudUpload size={16}/>保存到{cloudLabel}</DropdownMenu.Item>
+                  : <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving} onSelect={onReload}><RefreshCw size={16}/>从{cloudLabel}刷新</DropdownMenu.Item>}
                 {editor.mode==='edit' && projection?.markdown && <DropdownMenu.Item className="reader-menu-item" disabled={editor.saving} onSelect={()=>setRaw(!raw)}><CodeXml size={16}/>{raw?'编辑正文':'HTML 源码'}</DropdownMenu.Item>}
                 <DropdownMenu.Separator className="reader-menu-separator"/>
               </>}
@@ -121,7 +125,7 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
     {editor.editable && editor.mode === 'edit' && !project && !pageEditing && ['.html', '.md', '.markdown'].includes(note.ext ?? '') && <EditorImageInput slot={imageSlot} editorRef={editorRef} format={note.ext!} disabled={editor.saving} onChange={editor.change} onBusy={setImageBusy}/>}
     {editor.editable && editor.mode === 'edit' && (pageEditing ? <PageNoteEditor slot={imageSlot} content={editor.draft.content} disabled={editor.saving} autoFocus={newNote} onChange={editor.change} onBusy={setImageBusy}/> : <div className="note-editor-body"><textarea ref={editorRef} autoFocus={newNote} className="note-source-editor" aria-label="笔记原文编辑器" value={markdown ? markdown.text : editor.draft.content} onChange={(event) => editor.change(markdown?replaceMarkdown(editor.draft.content,event.target.value):event.target.value)} readOnly={editor.saving} placeholder="开始写…" spellCheck={false} autoCapitalize="off" /><EditorVoiceInput editorRef={editorRef} disabled={editor.saving} onChange={value=>editor.change(markdown?replaceMarkdown(editor.draft.content,value):value)}/></div>)}
     <div hidden={editor.editable && editor.mode === 'edit'} role="region" aria-label={artifact?`产物版本 V${artifact.number}`:tab === 'note' ? '原始笔记' : `AI 结果 ${version.toUpperCase()}`} className="result-content">
-      {note.real ? <RealNoteReader project={projection} onProjectEdit={project && !editor.saving ? editor.change : undefined} active={!editor.editable||editor.mode==='preview'} annotationsVisible={annotationsVisible} onRevealAnnotations={revealAnnotations} key={artifact?.id??'original'} id={artifact?`${note.id}@${artifact.id}`:note.id} artifactParentId={artifact?.id??null} artifactNoteId={note.id} onSaveArtifact={onSaveArtifact} artifactTask={project ? {requestId:note.id,mode:'tool',noteId:note.id,parentId:null,expectedCurrent:null} : artifactTask} onCancelArtifact={onCancelArtifact} title={artifact?`${note.title} · V${artifact.number}`:note.title} content={editor.editable ? editor.draft.content : note.original} format={note.ext} source={connector && note.projectId && note.path ? { connectorId: connector.id, projectId: note.projectId, path: note.path, base: connectorBase(connector),readOnly:connector.type==='云端目录',assetToken:note.assetToken } : undefined} actionsRef={resultRef} /> : visitedVersions.map((id) => <div className="version-content" key={id} hidden={version !== id}>
+      {note.real ? <RealNoteReader project={projection} onProjectEdit={project && !editor.saving ? editor.change : undefined} githubAnnotations={githubAnnotations} active={!editor.editable||editor.mode==='preview'} annotationsVisible={annotationsVisible} onRevealAnnotations={revealAnnotations} key={artifact?.id??'original'} id={artifact?`${note.id}@${artifact.id}`:note.id} artifactParentId={artifact?.id??null} artifactNoteId={note.id} onSaveArtifact={onSaveArtifact} artifactTask={project ? {requestId:note.id,mode:'tool',noteId:note.id,parentId:null,expectedCurrent:null} : artifactTask} onCancelArtifact={onCancelArtifact} title={artifact?`${note.title} · V${artifact.number}`:note.title} content={editor.editable ? editor.draft.content : note.original} format={note.ext} source={connector && note.projectId && note.path ? { connectorId: connector.id, projectId: note.projectId, path: note.path, base: connectorBase(connector),readOnly:connector.type==='云端目录',assetToken:note.assetToken } : undefined} actionsRef={resultRef} /> : visitedVersions.map((id) => <div className="version-content" key={id} hidden={version !== id}>
         <ResultDemo initialBlocks={getVersionBlocks(note, id)} title={note.title} version={id} active={version === id} view={tab} original={editor.editable ? editor.draft.content : note.original} originalFormat={note.ext} originalSource={connector && note.projectId && note.path ? { connectorId: connector.id, projectId: note.projectId, path: note.path, base: connectorBase(connector),readOnly:connector.type==='云端目录',assetToken:note.assetToken } : undefined} onShowResult={() => setTab('result')} expanded={expanded} actionsRef={version === id ? resultRef : undefined} />
       </div>)}
     </div>

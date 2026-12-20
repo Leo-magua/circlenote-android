@@ -41,6 +41,7 @@
         </provider>
         <service android:name=".TrustedDeviceService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".PhoneBridgeService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".VaultSyncJobService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 
     <!-- Permissions -->

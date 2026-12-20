@@ -26,6 +26,7 @@ import type { Point } from '../types'
 import { annotationAnchor } from '../lib/noteAnnotations'
 import type { NoteAnnotation, NoteCircleSelection } from '../lib/noteAnnotations'
 import type { NoteSource } from '../lib/noteResources'
+import type { GitHubAnnotationTarget } from '../services/annotations'
 import type { ResultActions } from '../ResultDemo'
 
 const NoteChatPanel=lazy(()=>import('./NoteChatPanel'))
@@ -42,7 +43,7 @@ function readSession(key:string):Session {
     return {...value,annotations:value.annotations.map((a:NoteAnnotation)=>({...a,size:a.size&&Number.isFinite(a.size.width)&&Number.isFinite(a.size.height)&&a.size.width>=1&&a.size.height>=1?{width:Math.max(180,Math.min(2000,a.size.width)),height:Math.max(100,Math.min(2000,a.size.height))}:undefined,cardOffset:a.cardOffset&&Number.isFinite(a.cardOffset.x)&&Number.isFinite(a.cardOffset.y)?a.cardOffset:undefined,anchor:a.anchor&&Number.isFinite(a.anchor.x)&&Number.isFinite(a.anchor.y)?a.anchor:undefined,mark:Array.isArray(a.mark)&&a.mark.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y))?a.mark:undefined}))}
   }catch{return empty}
 }
-export default function RealNoteReader({project,onProjectEdit,id,title,content,format,source,actionsRef,artifactParentId=null,artifactNoteId,onSaveArtifact,artifactTask,onCancelArtifact,annotationsVisible=true,onRevealAnnotations,active=true}:{project?:ProjectView;onProjectEdit?:(html:string)=>void;active?:boolean;annotationsVisible?:boolean;onRevealAnnotations?:()=>void;id:string;title:string;content:string;format?:string;source?:NoteSource;actionsRef:RefObject<ResultActions|null>;artifactParentId?:string|null;artifactNoteId?:string;onSaveArtifact?:(draft:ArtifactDraft)=>void;artifactTask?:ArtifactTask;onCancelArtifact?:()=>void}) {
+export default function RealNoteReader({project,onProjectEdit,githubAnnotations,id,title,content,format,source,actionsRef,artifactParentId=null,artifactNoteId,onSaveArtifact,artifactTask,onCancelArtifact,annotationsVisible=true,onRevealAnnotations,active=true}:{project?:ProjectView;onProjectEdit?:(html:string)=>void;githubAnnotations?:GitHubAnnotationTarget;active?:boolean;annotationsVisible?:boolean;onRevealAnnotations?:()=>void;id:string;title:string;content:string;format?:string;source?:NoteSource;actionsRef:RefObject<ResultActions|null>;artifactParentId?:string|null;artifactNoteId?:string;onSaveArtifact?:(draft:ArtifactDraft)=>void;artifactTask?:ArtifactTask;onCancelArtifact?:()=>void}) {
   const [editQuote,setEditQuote]=useState<NoteAnnotation|null>(null)
   const fingerprint=useMemo(()=>{
     if (!project) return undefined
@@ -53,7 +54,7 @@ export default function RealNoteReader({project,onProjectEdit,id,title,content,f
   const notebookLinks=useNotebookLinks()
   const key=`circlenote.interaction.v1:${source?.base??window.location.origin}:${id}`
   const [session,setSession]=useState(()=>readSession(key))
-  const annotationSync=useAnnotationSync(key,source,artifactParentId,session.annotations,next=>setSession(value=>({...value,annotations:next})))
+  const annotationSync=useAnnotationSync(key,source,artifactParentId,session.annotations,next=>setSession(value=>({...value,annotations:next})),githubAnnotations)
   const chat=useChat(),room=chat.active,{open,setOpen}=chat
   const [exporting,setExporting]=useState(false)
   const exportBusy=useRef(false)
@@ -186,7 +187,7 @@ export default function RealNoteReader({project,onProjectEdit,id,title,content,f
     if(!a.hits?.length || a.fingerprint!==fingerprint){window.alert('正文已变化，请重新圈选要修改的位置。');return}
     setEditQuote(a)
   }
-  const suggestion=project ? [...room.messages].reverse().find(m=>m.state==='completed' && m.artifactTask?.noteId===id && m.artifactTask.revisionContent && !m.artifactTask.error) : undefined
+  const suggestion=onProjectEdit ? [...room.messages].reverse().find(m=>m.state==='completed' && m.artifactTask?.noteId===id && m.artifactTask.revisionContent && !m.artifactTask.error) : undefined
   return <div className={`real-reader ${open?'chat-visible':''}`}>
     {exporting&&<div className="editor-status" role="status">正在准备导出内容和图片…</div>}
     <div className="real-note-viewport" aria-label="笔记画布">
@@ -204,7 +205,7 @@ export default function RealNoteReader({project,onProjectEdit,id,title,content,f
         setSession(previous=>({...previous,annotations:previous.annotations.flatMap(a=>a.id!==editQuote.id?[a]:a.text.trim()?[{...a,quote:quote||a.quote,collapsed:true,hits:undefined}]:[])}))
         setEditQuote(null)
       }}/>}
-    {annotationsVisible&&<RealAnnotations onEditQuote={onProjectEdit ? editSelection : undefined} onRevise={source?.readOnly ? undefined : reviseByAnnotation} annotations={session.annotations} host={host} camera={cameraRef} selected={selected} cursor={cursor} onChange={changeAnnotation} onFocus={focusAnnotation} onTap={annotationId=>{lastAnnotation.current=annotationId;setSelected(annotationId)}} onRemove={remove} onCollapse={collapse} onResize={(annotationId,size,anchor,cardOffset)=>setSession(value=>({...value,annotations:value.annotations.map(a=>a.id===annotationId?{...a,size,anchor,cardOffset}:a)}))}/> }
+    {annotationsVisible&&<RealAnnotations onEditQuote={project && onProjectEdit ? editSelection : undefined} onRevise={source?.readOnly ? undefined : reviseByAnnotation} annotations={session.annotations} host={host} camera={cameraRef} selected={selected} cursor={cursor} onChange={changeAnnotation} onFocus={focusAnnotation} onTap={annotationId=>{lastAnnotation.current=annotationId;setSelected(annotationId)}} onRemove={remove} onCollapse={collapse} onResize={(annotationId,size,anchor,cardOffset)=>setSession(value=>({...value,annotations:value.annotations.map(a=>a.id===annotationId?{...a,size,anchor,cardOffset}:a)}))}/> }
     {annotationSync.enabled&&annotationSync.status.state==='error'&&<div className="annotation-sync-error" role="alert"><span>批注暂未同步：{annotationSync.status.message} 本机记录保留。</span><button className="paper-button" onClick={()=>void annotationSync.retry()?.catch(()=>{})}>重试</button><button className="paper-button" onClick={()=>exportText(JSON.stringify(session.annotations,null,2),'.annotations.json')}>导出本机批注</button><button className="paper-button" onClick={()=>{if(window.confirm('使用服务端批注替换当前显示？本机副本会保留备份，建议先导出。'))void annotationSync.useServer()?.catch(reason=>setError(reason instanceof Error?reason.message:'读取失败'))}}>使用服务端</button></div>}
     {armed&&<div className="circle-mode-hint" role="status">拖动框选，或长按正文画圈<button onClick={()=>setArmed(false)}>取消</button></div>}
     {open&&<Suspense fallback={null}><NoteChatPanel note={{id:`${source?.base??window.location.origin}:${id}`,title,path:source?.path??title,format:format??'.md'}} quote={chatQuote} onSend={send} onSaveHtml={onSaveArtifact?(content:string,message:ConversationMessage)=>onSaveArtifact({noteId:artifactNoteId??id,content,parentId:artifactParentId,source,provenance:{kind:'ai',conversationId:room.id,messageId:message.id,provider:message.provider??room.provider,annotations:session.annotations}}):undefined} notice={error}>
@@ -218,7 +219,7 @@ export default function RealNoteReader({project,onProjectEdit,id,title,content,f
       {chatQuote&&<div className="chat-explicit-quote"><span title={chatQuote}>引用：{chatQuote}</span><button type="button" onClick={()=>setChatQuote('')} aria-label="清除对话引用">×</button></div>}
       {contextLimited&&<p className="source-path">本次对话提供笔记前 8 万字符。</p>}
     </NoteChatPanel></Suspense>}
-    {records&&<aside className="real-records" aria-label="批注记录"><header><strong>批注</strong><button className="icon-button" onClick={()=>setRecords(false)} aria-label="关闭批注">×</button></header>{!session.annotations.length&&<p>{annotationSync.enabled&&annotationSync.status.state==='loading'?'正在读取批注…':'圈选正文后添加批注。'}</p>}{session.annotations.map(a=><div key={a.id}><blockquote>{a.quote}</blockquote><p>{a.text||'空白批注'}</p><button onClick={()=>showAnnotation(a)}>查看批注</button>{onProjectEdit && a.hits?.length && <button onClick={()=>editSelection(a)}>改原文</button>}<button onClick={()=>{setChatQuote(a.quote);setOpen(true);setRecords(false)}}>带入对话</button><button onClick={()=>remove(a.id)}>移除批注</button></div>)}</aside>}
+    {records&&<aside className="real-records" aria-label="批注记录"><header><strong>批注</strong><button className="icon-button" onClick={()=>setRecords(false)} aria-label="关闭批注">×</button></header>{!session.annotations.length&&<p>{annotationSync.enabled&&annotationSync.status.state==='loading'?'正在读取批注…':'圈选正文后添加批注。'}</p>}{session.annotations.map(a=><div key={a.id}><blockquote>{a.quote}</blockquote><p>{a.text||'空白批注'}</p><button onClick={()=>showAnnotation(a)}>查看批注</button>{project && onProjectEdit && a.hits?.length && <button onClick={()=>editSelection(a)}>改原文</button>}<button onClick={()=>{setChatQuote(a.quote);setOpen(true);setRecords(false)}}>带入对话</button><button onClick={()=>remove(a.id)}>移除批注</button></div>)}</aside>}
     <VoiceInput key={room.id} active={active} chatMode={open} provider={room.provider} canAnnotate={session.annotations.length>0} onInsert={insertVoice}/>
 
   </div>

@@ -1,12 +1,35 @@
+import { projectPages } from '../hooks/useProjectPages'
 import { isOfflineApp } from '../lib/nativeOffline'
 import { AnnotationSync } from '../lib/annotationSync'
-import type { AnnotationChange,AnnotationState } from '../lib/annotationSync'
+import type { AnnotationChange,AnnotationIO,AnnotationState } from '../lib/annotationSync'
 import type { NoteAnnotation } from '../lib/noteAnnotations'
 import type { NoteSource } from '../lib/noteResources'
 import type { Connector } from '../data/demo'
 import { connectorBase,resolveProject } from './connectors'
 import { connectorRequest } from './connectorRequest'
+export interface GitHubAnnotationTarget { sourceId:string; name:string; connected:boolean }
+export interface GitHubAnnotationApi {
+ readAnnotations(args:{id:string;name:string;force?:boolean}):Promise<AnnotationState>
+ writeAnnotations(args:{id:string;name:string;changes:AnnotationChange[];importLegacy?:boolean}):Promise<AnnotationState>
+}
 export const remoteAnnotations=(source?:NoteSource)=>!!source&&!source.readOnly&&(!isOfflineApp||source.base!==window.location.origin)
+export function githubAnnotationIO(target:GitHubAnnotationTarget,key:string,storage:Pick<Storage,'getItem'|'setItem'>=localStorage,api:GitHubAnnotationApi=projectPages):AnnotationIO{
+ const marker=key+':github-annotations-migrated.v1'
+ const read=(force=false)=>api.readAnnotations({id:target.sourceId,name:target.name,force})
+ const write=(changes:AnnotationChange[],importLegacy=false)=>api.writeAnnotations({id:target.sourceId,name:target.name,changes,importLegacy})
+ return {
+  read:()=>read(true),
+  write:(changes:AnnotationChange[])=>write(changes),
+  load:async(legacy:NoteAnnotation[])=>{
+   if(storage.getItem(marker)!=='1'&&legacy.length&&target.connected){
+    const state=await write(legacy.map(value=>({id:value.id,expected:null,value})),true)
+    storage.setItem(marker,'1')
+    return state
+   }
+   return read(false)
+  }
+ }
+}
 export function annotationIO(source:NoteSource,versionId:string|null,key:string,storage:Pick<Storage,'getItem'|'setItem'>=localStorage){
  const version=versionId??'original',marker=key+':annotations-migrated.v1'
  const read=()=>connectorRequest<AnnotationState>(source.base,'/api/circlenote/annotations?'+new URLSearchParams({projectId:source.projectId,path:source.path,versionId:version}))

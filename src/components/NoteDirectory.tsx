@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { BrowseDock, BrowseHeader, BrowseTitle } from './BrowseChrome'
 import type { useProjectPages } from '../hooks/useProjectPages'
-import { directoryNotes } from '../lib/githubDirectory'
+import { cloudProviderLabel, directoryNotes, isVaultSource } from '../lib/githubDirectory'
 import NoteDeleteDialog from './NoteDeleteDialog'
 import type {DeleteTarget} from './NoteDeleteDialog'
+import { GitHubNoteCreateButton, GitHubNoteDeleteDialog } from './GitHubVaultTools'
+import type { GitHubDeleteTarget } from './GitHubVaultTools'
 import { isOfflineApp } from '../lib/nativeOffline'
 import { LocalNoteCreateButton } from './OfflineNotebookTools'
 import { connectorBase } from '../services/connectors'
@@ -11,7 +13,7 @@ import { useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import { Link } from 'react-router'
-import { ChevronDown, ChevronRight, BookOpen, Folder, Github, Search, Settings, Server, Smartphone, X, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, BookOpen, Cloud, Folder, Github, Search, Settings, Server, Smartphone, X, MoreHorizontal, Trash2 } from 'lucide-react'
 import type { Connector, DemoNote } from '../data/demo'
 import type { SourceState } from '../services/connectors'
 
@@ -82,6 +84,7 @@ export default function NoteDirectory({ navigation, capture, github, connectors,
   github?: ReturnType<typeof useProjectPages>; connectors: Connector[]; notes: DemoNote[]; sources: Record<string, SourceState>; selectedId?: string; onSelect?: () => void; onRefresh: () => void; loading: boolean; error?: string; onRemove: (id: string) => boolean
 }) {
   const [deleting,setDeleting]=useState<DeleteTarget|null>(null)
+  const [deletingGitHub,setDeletingGitHub]=useState<GitHubDeleteTarget|null>(null)
   const [folds,setFolds]=useState<Record<string,boolean>>(()=>{try{const v=JSON.parse(localStorage.getItem('circlenote.source-folds.v1')||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}})
   function toggleSource(id:string){setFolds(previous=>{const next={...previous,[id]:!previous[id]};try{localStorage.setItem('circlenote.source-folds.v1',JSON.stringify(next))}catch{/* The current view still folds. */}return next})}
   const connecting=loading||Object.values(sources).some(s=>s.status==='loading')
@@ -101,7 +104,7 @@ export default function NoteDirectory({ navigation, capture, github, connectors,
   const hasSources = directories.length + projects.length > 0
   const visibleCount = [...projects,...directories].reduce((total, source) => total + source.tree.reduce((count, node) => count + noteCount(node), 0), 0)
   return <section id="notebook-directory" className="note-directory" aria-label="笔记目录">
-    <BrowseHeader refresh={()=>{onRefresh(); void github?.refresh()}} label="刷新文件目录" busy={connecting}/>
+    <BrowseHeader refresh={()=>{onRefresh(); void github?.refresh(true, true)}} label="刷新文件目录" busy={connecting}/>
     <div className="directory-scroll">
       <BrowseTitle title="笔记">
         {normalized ? `找到 ${visibleCount} 份笔记` : `${visibleCount} 份笔记 · ${projects.length + directories.length} 个来源`}
@@ -118,21 +121,27 @@ export default function NoteDirectory({ navigation, capture, github, connectors,
       {projects.map(({source,path,tree}) => {
         const key = 'github:' + source.id
         const expanded = !folds[key] || !!normalized
+        const vault = isVaultSource(source)
         if (normalized && !tree.length) return null
         return <section key={key} className="directory-source">
           <div className="source-label">
             <button className="source-toggle" aria-label={`${expanded?'折叠':'展开'}来源 ${source.label}`} aria-expanded={expanded} onClick={()=>toggleSource(key)}>
               {expanded ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
-              <Github size={14}/><span title={source.label}>{source.label}</span>
+              {vault ? <Cloud size={14}/> : <Github size={14}/>}<span title={source.label}>{source.label}</span>
               <small className="tree-count">{tree.reduce((n,item)=>n+noteCount(item),0)}</small>
             </button>
+            {source.connected && <GitHubNoteCreateButton source={source} onRefresh={()=>github?.refresh(false)}/>}
           </div>
           {expanded && <>
-            <p className="source-path directory-source-path" title={path}>{path}</p>
+            <p className="source-path directory-source-path" title={path}>{path}{source.headSha ? ` · ${source.headSha.slice(0,7)}` : ''}</p>
             {source.error && <p className="directory-source-error" role="alert">{source.error}</p>}
             {tree.length ? <ul className="tree-root">{tree.map(node =>
-              <TreeItem key={node.path} node={node} searching={!!normalized} selectedId={selectedId} onSelect={onSelect}/>
-            )}</ul> : <p className="source-path">{source.connected ? '目录中没有 HTML 文件。' : '请在设置中连接 GitHub。'}</p>}
+              <TreeItem key={node.path} node={node} searching={!!normalized} selectedId={selectedId} onSelect={onSelect}
+                onDelete={source.connected ? note => {
+                  const entry = source.files.find(f => f.name === note.path)
+                  setDeletingGitHub({note, source, sha: entry?.sha})
+                } : undefined}/>
+            )}</ul> : <p className="source-path">{source.connected ? '目录中没有 Markdown、HTML 或文本笔记。' : `请在设置中连接${cloudProviderLabel(source)}。`}</p>}
           </>}
         </section>
       })}
@@ -141,6 +150,7 @@ export default function NoteDirectory({ navigation, capture, github, connectors,
     </div>
     <AlertDialog.Root open={!!removing} onOpenChange={open=>{if(!open) setRemoving(null)}}><AlertDialog.Portal><AlertDialog.Overlay className="editor-dialog-overlay"/><AlertDialog.Content className="editor-dialog"><AlertDialog.Title>移除“{removing?.name}”？</AlertDialog.Title><AlertDialog.Description>仅移除当前浏览器中的来源配置，目录和文件不会删除。之后可以重新添加。</AlertDialog.Description><div className="form-actions"><AlertDialog.Cancel className="paper-button">保留来源</AlertDialog.Cancel><button className="paper-button primary" onClick={()=>{if(removing&&onRemove(removing.id)) setRemoving(null)}}>移除来源</button></div></AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>
     <NoteDeleteDialog target={deleting} selectedId={selectedId} onClose={()=>setDeleting(null)} onRefresh={onRefresh}/>
+    <GitHubNoteDeleteDialog target={deletingGitHub} selectedId={selectedId} onClose={()=>setDeletingGitHub(null)} onRefresh={()=>github?.refresh(false)}/>
     <BrowseDock navigation={navigation} capture={capture}/>
   </section>
 }
