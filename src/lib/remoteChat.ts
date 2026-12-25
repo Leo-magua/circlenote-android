@@ -15,11 +15,11 @@ export function readAiService(storage:Pick<Storage,'getItem'>):AiService|null {
 export function saveAiService(storage:Pick<Storage,'setItem'>,base:string):AiService {
   const next={base:normalizeAiBase(base)};storage.setItem(AI_SERVICE_KEY,JSON.stringify(next));return next
 }
-export interface ChatSnapshot {id?:string;state:'running'|'completed'|'error'|'cancelled';text:string;error?:string;version?:number;revision?:{content:string;format:string};createdNotes?:{path:string;projectId:string;saved:boolean}[]}
+export interface ChatSnapshot {id?:string;state:'running'|'completed'|'error'|'cancelled';text:string;status?:string;error?:string;version?:number;revision?:{content:string;format:string};createdNotes?:{path:string;projectId:string;saved:boolean}[]}
 export function chatSnapshot(raw:unknown,jobId:string):ChatSnapshot {
   if(!raw||typeof raw!=='object')throw new Error('AI 服务返回了无效的回复。')
   const data=raw as ChatSnapshot
-  if(data.id!==jobId||!['running','completed','error','cancelled'].includes(data.state)||typeof data.text!=='string'||data.text.length>60000||data.error!==undefined&&typeof data.error!=='string')throw new Error('AI 服务返回了无效的回复。')
+  if(data.id!==jobId||!['running','completed','error','cancelled'].includes(data.state)||typeof data.text!=='string'||data.text.length>60000||data.error!==undefined&&typeof data.error!=='string'||data.status!==undefined&&(typeof data.status!=='string'||data.status.length>120))throw new Error('AI 服务返回了无效的回复。')
   if(data.revision&&(typeof data.revision.content!=='string'||data.revision.content.length>80000||!['.html','.md','.markdown','.txt'].includes(data.revision.format)))throw new Error('AI 修订数据无效，原文件保留。')
   if(data.createdNotes&&(!Array.isArray(data.createdNotes)||data.createdNotes.length>8||data.createdNotes.some(n=>!n||typeof n.path!=='string'||n.path.length>1024||n.projectId!=='CircleNote'||n.saved!==true)))throw new Error('AI 新建文件结果无效。')
   return data

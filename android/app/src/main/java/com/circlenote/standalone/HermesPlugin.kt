@@ -12,11 +12,13 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @CapacitorPlugin(name = "EmbeddedHermes")
 class HermesPlugin : Plugin() {
     private val worker = Executors.newSingleThreadExecutor()
     private val control = Executors.newSingleThreadExecutor()
+    private val prewarm = Executors.newSingleThreadScheduledExecutor()
     private val jobs = ConcurrentHashMap<String, JSONObject>()
     private val streams = ConcurrentHashMap<String, String>()
     @Volatile private var activeId: String? = null
@@ -35,6 +37,20 @@ class HermesPlugin : Plugin() {
                 jobs[id] = value
             }
         } catch (_: Exception) { /* Malformed cache must not prevent local notes opening. */ }
+        // Warm Chaquopy Python + Hermes imports after initial UI render so first chat turn avoids cold-start lag.
+        prewarm.schedule({
+            if (!ready && activeId == null) {
+                try {
+                    worker.execute {
+                        if (!ready && activeId == null) {
+                            try {
+                                if (store.get().optString("apiKey").isNotBlank()) runtime()
+                            } catch (_: Exception) { /* Best-effort warmup; surface real errors on explicit requests. */ }
+                        }
+                    }
+                } catch (_: Exception) { /* Executor already shut down. */ }
+            }
+        }, 1200, TimeUnit.MILLISECONDS)
     }
     @Synchronized private fun runtime(): com.chaquo.python.PyObject {
         if (!Python.isStarted()) Python.start(AndroidPlatform(context))
@@ -54,11 +70,20 @@ class HermesPlugin : Plugin() {
         val temp = File(context.filesDir, "hermes-jobs-v1.next")
         temp.writeText(data.toString()); if (!temp.renameTo(stateFile)) throw IllegalStateException("回复缓存保存失败")
     }
-    @Synchronized private fun publish(id: String, state: String? = null, text: String? = null, error: String? = null, tool: Boolean = false) {
+    @Synchronized private fun publish(id: String, state: String? = null, text: String? = null, error: String? = null, tool: Boolean = false, status: String? = null) {
         val job = jobs[id] ?: return
         if (job.optString("state") != "running") return
-        if (text != null) job.put("text", text.take(60000))
-        if (state != null) job.put("state", state)
+        if (text != null) {
+            job.put("text", text.take(60000))
+            if (text.isNotEmpty()) job.remove("status")
+        }
+        if (status != null) {
+            if (status.isEmpty()) job.remove("status") else job.put("status", status.take(120))
+        }
+        if (state != null) {
+            job.put("state", state)
+            if (state != "running") job.remove("status")
+        }
         if (error != null) job.put("error", error)
         if (tool) job.put("toolCalls", job.optInt("toolCalls") + 1)
         job.put("version", job.optInt("version") + 1)
@@ -71,6 +96,7 @@ class HermesPlugin : Plugin() {
         fun isCancelled(): Boolean = plugin.jobs[jobId]?.optString("state") != "running"
         fun onDelta(text: String) { if (output.length < 60000) { output.append(text.take(60000-output.length)); plugin.publish(jobId, text=output.toString()) } }
         fun onTool() { plugin.publish(jobId, tool=true) }
+        fun onStatus(status: String) { if (output.length == 0) plugin.publish(jobId, status=status) }
         fun createNote(path: String, content: String): String = synchronized(plugin) {
             if (isCancelled()) return@synchronized JSONObject().put("error", "请求已停止，未创建文件").toString()
             try {
@@ -95,7 +121,8 @@ class HermesPlugin : Plugin() {
             val body = HermesConfig.validateBody(call.getObject("body") ?: throw IllegalArgumentException("请求内容为空"))
             val cfg = store.get(); require(cfg.optString("apiKey").isNotBlank()) { "请先到设置 → 内置 Hermes 填写模型 API Key" }
             val id = UUID.randomUUID().toString().replace("-", "")
-            val job = JSONObject().put("id", id).put("state", "running").put("text", "").put("created", System.currentTimeMillis()).put("version", 0).put("toolCalls", 0)
+            val initialStatus = if (ready) "正在思考…" else "正在启动 Hermes 引擎…"
+            val job = JSONObject().put("id", id).put("state", "running").put("text", "").put("status", initialStatus).put("created", System.currentTimeMillis()).put("version", 0).put("toolCalls", 0)
             jobs[id] = job; activeId = id; persist()
             worker.execute {
                 try {
@@ -131,6 +158,6 @@ class HermesPlugin : Plugin() {
     override fun handleOnDestroy() {
         activeId?.let { publish(it, state="cancelled", error="页面已关闭，已收到的内容保留") }
         if (ready) control.execute { try { runtime().callAttr("cancel") } catch (_: Exception) {} }
-        worker.shutdown(); control.shutdown(); streams.clear(); super.handleOnDestroy()
+        prewarm.shutdownNow(); worker.shutdown(); control.shutdown(); streams.clear(); super.handleOnDestroy()
     }
 }

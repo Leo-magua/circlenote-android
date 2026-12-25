@@ -8,6 +8,17 @@ import { connectorBase, saveFile } from '../services/connectors'
 
 interface Draft { content: string; base: string; mtime?: number }
 
+function loadDraftForSource(project: DemoNote['github'], editable: boolean, draftKey: string, note: DemoNote): Draft {
+  if (project) return {content:project.draft?.html ?? project.html, base:project.html, mtime:undefined}
+  if (editable) {
+    try {
+      const value = JSON.parse(localStorage.getItem(draftKey) ?? 'null')
+      if (value && typeof value.content === 'string' && typeof value.base === 'string' && (value.mtime === undefined || Number.isFinite(value.mtime))) return value as Draft
+    } catch { /* Unavailable or malformed storage falls back to the file. */ }
+  }
+  return { content: note.original, base: note.original, mtime: note.mtime }
+}
+
 export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion?:(content:string,format:string,expectedContent:string)=>Promise<{mtime:number}>, versionId?:string, startEditing = false, onProjectChange?:()=>void) {
   const project = note.github
   const providerLabel = cloudProviderLabel(project?.provider)
@@ -18,25 +29,35 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
   const pending = useRef(Promise.resolve())
   const editable = Boolean(note.real && note.editable !== false && (connector || project) && (isOfflineApp ? ['.md', '.markdown', '.txt', '.html'] : ['.md', '.markdown', '.txt']).includes(note.ext ?? ''))
   const draftKey = `circlenote.draft.v1:${connector ? connectorBase(connector) : ''}:${connector?.path}:${note.path}${versionId?'@'+versionId:''}`
-  const [initial] = useState(() => {
-    if (project) return {content:project.draft?.html ?? project.html, base:project.html, mtime:undefined}
-    if (editable) {
-      try {
-        const value = JSON.parse(localStorage.getItem(draftKey) ?? 'null')
-        if (value && typeof value.content === 'string' && typeof value.base === 'string' && (value.mtime === undefined || Number.isFinite(value.mtime))) return value as Draft
-      } catch { /* Unavailable or malformed storage falls back to the file. */ }
-    }
-    return { content: note.original, base: note.original, mtime: note.mtime }
-  })
-  const [draft, setDraft] = useState<Draft>(initial)
-  const [mode, setMode] = useState<'preview' | 'edit'>(startEditing || (!project && initial.content !== initial.base) ? 'edit' : 'preview')
+  const [draftState, setDraftState] = useState(() => ({
+    draftKey,
+    original: note.original,
+    mtime: note.mtime,
+    draft: loadDraftForSource(project, editable, draftKey, note),
+  }))
+  const sourceSynced = !project && (
+    draftState.draftKey !== draftKey ||
+    ((draftState.original !== note.original || draftState.mtime !== note.mtime) && draftState.draft.content === draftState.draft.base)
+  )
+  const draft = sourceSynced ? loadDraftForSource(project, editable, draftKey, note) : draftState.draft
+  const setDraft = useCallback((value: Draft | ((prev: Draft) => Draft)) => {
+    setDraftState(prev => {
+      const baseDraft = !project && (
+        prev.draftKey !== draftKey ||
+        ((prev.original !== note.original || prev.mtime !== note.mtime) && prev.draft.content === prev.draft.base)
+      ) ? loadDraftForSource(project, editable, draftKey, note) : prev.draft
+      const nextDraft = typeof value === 'function' ? value(baseDraft) : value
+      return { draftKey, original: note.original, mtime: note.mtime, draft: nextDraft }
+    })
+  }, [project, editable, draftKey, note])
+  const [mode, setMode] = useState<'preview' | 'edit'>(startEditing || (!project && draft.content !== draft.base) ? 'edit' : 'preview')
   const creationStarted = useRef(startEditing)
   // The refreshed directory can mount a new default note before navigation arrives.
   useEffect(() => {
     if (startEditing && !creationStarted.current) { creationStarted.current = true; setMode('edit') }
   }, [startEditing])
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState(initial.content !== initial.base ? '已恢复未保存草稿' : '')
+  const [message, setMessage] = useState(draft.content !== draft.base ? '已恢复未保存草稿' : '')
   const [error, setError] = useState('')
   const busy = useRef(false)
   const mounted = useRef(true)
@@ -172,5 +193,7 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
       if (mounted.current) setSaving(false)
     }
   }
-  return { editable, sha, conflict, draft, mode, setMode, dirty, saving, message, error, change, discard, save }
+  const activeMessage = sourceSynced ? (draft.content !== draft.base ? '已恢复未保存草稿' : '') : message
+  const activeError = sourceSynced ? '' : error
+  return { editable, sha, conflict, draft, mode, setMode, dirty, saving, message: activeMessage, error: activeError, change, discard, save }
 }

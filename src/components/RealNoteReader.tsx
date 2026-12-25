@@ -53,7 +53,9 @@ export default function RealNoteReader({project,onProjectEdit,githubAnnotations,
   },[project,content])
   const notebookLinks=useNotebookLinks()
   const key=`circlenote.interaction.v1:${source?.base??window.location.origin}:${id}`
-  const [session,setSession]=useState(()=>readSession(key))
+  const [sessionState,setSessionState]=useState(()=>({key,session:readSession(key)}))
+  const session=sessionState.key===key?sessionState.session:readSession(key)
+  const setSession=(updater:(value:Session)=>Session)=>{setSessionState(prev=>{const base=prev.key===key?prev.session:readSession(key);return {key,session:updater(base)}})}
   const annotationSync=useAnnotationSync(key,source,artifactParentId,session.annotations,next=>setSession(value=>({...value,annotations:next})),githubAnnotations)
   const chat=useChat(),room=chat.active,{open,setOpen}=chat
   const [exporting,setExporting]=useState(false)
@@ -64,7 +66,7 @@ export default function RealNoteReader({project,onProjectEdit,githubAnnotations,
   const liveCircle=useRef<SVGSVGElement>(null)
   const {host,camera:cameraRef,display:canvasDisplay,reset:resetCanvas}=useNoteCanvas(active)
   const lastAnnotation=useRef<string|null>(null)
-  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(session))}catch{queueMicrotask(()=>setError('浏览器无法保存批注，当前变更尚未保存。'))}},[key,session])
+  useEffect(()=>{if(sessionState.key!==key)return;try{localStorage.setItem(key,JSON.stringify(sessionState.session))}catch{queueMicrotask(()=>setError('浏览器无法保存批注，当前变更尚未保存。'))}},[key,sessionState])
   useEffect(()=>{
     const container=host.current
     if(!container||!active)return

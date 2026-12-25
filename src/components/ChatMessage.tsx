@@ -10,7 +10,7 @@ export default function ChatMessage({message,provider,retry,onSaveHtml}: {messag
     <div className="message-meta"><span>{assistant?service:'你'}</span>{created&&<time dateTime={created.toISOString()} title={created.toLocaleString('zh-CN')}>{created.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time>}{status&&<span className={`message-state message-state-${message.state}`}>{status}</span>}</div>
 
     <div className={assistant?'chat-answer':'chat-question'}>{assistant?<Suspense fallback={<div className="chat-question">{message.content}</div>}><ChatAnswer content={message.content} streaming={streaming} onSaveHtml={onSaveHtml}/></Suspense>:message.content}
-      {streaming&&!message.content&&<span className="chat-reading" role="status" aria-label="正在回复"><span aria-hidden="true">•••</span></span>}{streaming&&message.content&&<span className="stream-cursor" aria-hidden>▍</span>}
+      {streaming&&!message.content&&<span className={message.status?'chat-reading chat-reading-text':'chat-reading'} role="status" aria-label={message.status||'正在回复'}>{message.status||<span aria-hidden="true">•••</span>}</span>}{streaming&&message.content&&<span className="stream-cursor" aria-hidden>▍</span>}
     </div>
     {message.artifactTask?.savedVersionId&&<p className="message-note">{message.artifactTask.mode==='tool'?'已更新文件，修改前内容和批注已备份 ·':'已保存为'} V{message.artifactTask.savedNumber}</p>}
     {message.state==='completed'&&message.artifactTask?.revisionContent&&!message.artifactTask.savedVersionId&&!message.artifactTask.error&&<p className="message-note" role="status">{message.artifactTask.noteId.startsWith('github:')?'已生成修订建议，尚未提交到 GitHub。':'正在备份批注并更新文件…'}</p>}

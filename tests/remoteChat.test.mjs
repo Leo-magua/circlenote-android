@@ -17,3 +17,7 @@ test('revision snapshots keep structured HTML or Markdown and reject malformed/o
  const valid={...snapshot('已提交修订','completed'),revision:{content:'# 新标题',format:'.md'}};assert.deepEqual(chatSnapshot(valid,job).revision,valid.revision)
  for(const revision of [{content:'x',format:'.js'},{content:1,format:'.md'},{content:'x'.repeat(80001),format:'.md'}])assert.throws(()=>chatSnapshot({...valid,revision},job))
 })
+test('running snapshots accept bounded live status text and reject invalid status values',()=>{
+ assert.equal(chatSnapshot({...snapshot('','running'),status:'正在应用修改…'},job).status,'正在应用修改…')
+ for(const status of [123,'x'.repeat(121)])assert.throws(()=>chatSnapshot({...snapshot('','running'),status},job))
+})

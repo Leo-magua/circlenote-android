@@ -2,7 +2,7 @@ import { pcBase } from '../lib/pcNotebook'
 import * as Dialog from '@radix-ui/react-dialog'
 import { openJournalMessage } from '../lib/openJournalMessage'
 import { isOfflineApp } from '../lib/nativeOffline'
-import { useEffect, useState, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useMemo, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router'
 import DOMPurify from 'dompurify'
 import { noteHref, noteResource } from '../lib/noteResources'
@@ -55,6 +55,8 @@ export default function HtmlNote({ content, source, project }: { project?:boolea
   const [preview,setPreview]=useState('')
   const frameRef = useRef<HTMLIFrameElement>(null)
   const cleanupRef = useRef<() => void>(() => {})
+  const scrollPosRef = useRef<{ x: number; y: number } | null>(null)
+  const restoringRef = useRef(false)
   const navigate = useNavigate()
   const {hash}=useLocation()
   useEffect(()=>{
@@ -62,12 +64,20 @@ export default function HtmlNote({ content, source, project }: { project?:boolea
     try{frameRef.current?.contentDocument?.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({block:'start'})}catch{/* malformed fragment */}
   },[hash])
   const document = useMemo(() => previewDocument(content, source,project), [content, source,project])
+  const lastDocRef = useRef(document)
+  useLayoutEffect(() => {
+    if (lastDocRef.current !== document) {
+      lastDocRef.current = document
+      restoringRef.current = true
+    }
+  }, [document])
   useEffect(() => () => cleanupRef.current(), [])
   const attach = () => {
     cleanupRef.current()
     const frame = frameRef.current
     const doc = frame?.contentDocument
-    if (!frame || !doc?.body) return
+    const win = frame?.contentWindow
+    if (!frame || !doc?.body || !win) return
     const click = (event: MouseEvent) => {
       const anchor = (event.target as Element)?.closest?.('a')
       const href = anchor?.getAttribute('href')
@@ -86,12 +96,48 @@ export default function HtmlNote({ content, source, project }: { project?:boolea
       else if (isOfflineApp && openJournalMessage(href)) return
       else if (/^(https?:|mailto:|tel:)/i.test(href)) window.open(href, '_blank', 'noopener,noreferrer')
     }
+    const onScroll = () => {
+      if (restoringRef.current) return
+      if (frame.offsetWidth === 0 && frame.offsetHeight === 0) return
+      scrollPosRef.current = { x: win.scrollX, y: win.scrollY }
+    }
+    let userMoved = false
+    const cancelRestore = () => { userMoved = true; restoringRef.current = false }
     doc.addEventListener('click', click)
-    const anchorFrame = requestAnimationFrame(() => {
-      if (!window.location.hash) return
-      try { doc.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: 'start' }) } catch { /* Invalid anchor */ }
-    })
-    cleanupRef.current = () => { cancelAnimationFrame(anchorFrame); doc.removeEventListener('click', click) }
+    win.addEventListener('scroll', onScroll, { passive: true })
+    win.addEventListener('wheel', cancelRestore, { passive: true })
+    win.addEventListener('touchstart', cancelRestore, { passive: true })
+    win.addEventListener('pointerdown', cancelRestore, { passive: true })
+    let frame1 = 0, frame2 = 0
+    const saved = scrollPosRef.current
+    if (window.location.hash) {
+      restoringRef.current = false
+      frame1 = requestAnimationFrame(() => {
+        try { doc.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: 'start' }) } catch { /* Invalid anchor */ }
+      })
+    } else if (saved && (saved.x > 0 || saved.y > 0)) {
+      restoringRef.current = true
+      win.scrollTo(saved.x, saved.y)
+      frame1 = requestAnimationFrame(() => {
+        if (!userMoved) win.scrollTo(saved.x, saved.y)
+        frame2 = requestAnimationFrame(() => {
+          if (!userMoved) win.scrollTo(saved.x, saved.y)
+          restoringRef.current = false
+        })
+      })
+    } else {
+      restoringRef.current = false
+    }
+    cleanupRef.current = () => {
+      cancelAnimationFrame(frame1)
+      cancelAnimationFrame(frame2)
+      restoringRef.current = false
+      doc.removeEventListener('click', click)
+      win.removeEventListener('scroll', onScroll)
+      win.removeEventListener('wheel', cancelRestore)
+      win.removeEventListener('touchstart', cancelRestore)
+      win.removeEventListener('pointerdown', cancelRestore)
+    }
   }
   // Same-origin access is solely for parent sizing/link handling. No scripts or
   // forms can run in the document; never combine this sandbox with allow-scripts.

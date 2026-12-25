@@ -11,7 +11,7 @@ export interface TurnContextSummary {
 }
 export interface ConversationMessage {
   id: string; role: 'user' | 'assistant'; content: string; artifactTask?:ArtifactTask; quote?: string; note?: ChatNote
-  state?: 'streaming' | 'completed' | 'error' | 'cancelled'; jobId?: string; jobBase?:string; error?: string
+  state?: 'streaming' | 'completed' | 'error' | 'cancelled'; status?: string; jobId?: string; jobBase?:string; error?: string
   createdAt?: number; finishedAt?: number; provider?: ChatProviderId; replyTo?: string; context?: TurnContextSummary
 }
 export interface Conversation {

@@ -10,7 +10,7 @@ export function useAnnotationSync(key:string,source:NoteSource|undefined,version
  const base=source?.base,projectId=source?.projectId,path=source?.path,connectorId=source?.connectorId,readOnly=source?.readOnly
  const ghSourceId=githubTarget?.sourceId,ghName=githubTarget?.name,ghConnected=githubTarget?.connected,ghPrimary=Boolean(githubTarget?.primarySync)
  const githubEnabled=Boolean(ghSourceId&&ghName&&ghConnected)
- const [status,setStatus]=useState<SyncStatus>({state:'loading'}),sync=useRef<AnnotationSync|null>(null),initial=useRef(annotations),changed=useRef(onChange);changed.current=onChange
+ const [status,setStatus]=useState<SyncStatus>({state:'loading'}),sync=useRef<AnnotationSync|null>(null),initial=useRef(annotations),changed=useRef(onChange);initial.current=annotations;changed.current=onChange
  useEffect(()=>{
   if(ghSourceId&&ghName&&ghConnected){
    const io=ghPrimary

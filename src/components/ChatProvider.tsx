@@ -10,7 +10,15 @@ export default function ChatProvider({children}:{children:ReactNode}) {
   const [open,setOpen]=useState(false),[storageError,setStorageError]=useState('')
   const latest=useRef(board),running=useRef(new Map<string,Running>())
   useLayoutEffect(()=>{latest.current=board},[board])
-  useEffect(()=>{try {localStorage.setItem(CHAT_BOARD_KEY,JSON.stringify(board))} catch {queueMicrotask(()=>setStorageError('浏览器存储已满或不可用，当前对话变更尚未保存。'))}},[board])
+  const hasStreaming=board.conversations.some(room=>room.messages.some(m=>m.state==='streaming'))
+  useEffect(()=>{
+    const save=()=>{try {localStorage.setItem(CHAT_BOARD_KEY,JSON.stringify(latest.current))} catch {queueMicrotask(()=>setStorageError('浏览器存储已满或不可用，当前对话变更尚未保存。'))}}
+    if(!hasStreaming){save();return}
+    const timer=window.setTimeout(save,500)
+    const flush=()=>{window.clearTimeout(timer);save()}
+    window.addEventListener('pagehide',flush)
+    return ()=>{window.clearTimeout(timer);window.removeEventListener('pagehide',flush)}
+  },[board,hasStreaming])
   function update(id:string,edit:(room:Conversation)=>Conversation) {
     setBoard(value=>({...value,conversations:value.conversations.map(room=>room.id===id?edit(room):room)}))
   }
@@ -24,11 +32,11 @@ export default function ChatProvider({children}:{children:ReactNode}) {
         if(running.current.get(roomId)!==task)return
         if((data.createdNotes?.length??0)>(task.createdCount??0)){task.createdCount=data.createdNotes!.length;window.dispatchEvent(new Event('circlenote:files-changed'))}
         const state=data.state==='running'?'streaming':data.state
-        updateMessage(roomId,task.messageId,{...(data.state==='completed'&&data.revision?{artifactTask:{...latest.current.conversations.find(c=>c.id===roomId)!.messages.find(m=>m.id===task.messageId)!.artifactTask!,revisionContent:data.revision.content,format:data.revision.format}}:{}),content:data.text,state,error:data.error,...(state!=='streaming'?{finishedAt:Date.now()}: {})})
+        updateMessage(roomId,task.messageId,{...(data.state==='completed'&&data.revision?{artifactTask:{...latest.current.conversations.find(c=>c.id===roomId)!.messages.find(m=>m.id===task.messageId)!.artifactTask!,revisionContent:data.revision.content,format:data.revision.format}}:{}),content:data.text,state,status:state==='streaming'?data.status:undefined,error:data.error,...(state!=='streaming'?{finishedAt:Date.now()}: {})})
       })
     } catch(reason) {
       if(task.controller.signal.reason?.name==='TimeoutError')void cancelChat(task.base,task.jobId!).catch(()=>{})
-      if(running.current.get(roomId)===task) updateMessage(roomId,task.messageId,{state:task.controller.signal.aborted?'cancelled':'error',finishedAt:Date.now(),error:task.controller.signal.aborted?(task.controller.signal.reason?.name==='TimeoutError'?'AI 回复超时，收到的内容已保留。':'已停止，收到的内容已保留。'):reason instanceof Error?reason.message:'回复连接失败。'})
+      if(running.current.get(roomId)===task) updateMessage(roomId,task.messageId,{state:task.controller.signal.aborted?'cancelled':'error',status:undefined,finishedAt:Date.now(),error:task.controller.signal.aborted?(task.controller.signal.reason?.name==='TimeoutError'?'AI 回复超时，收到的内容已保留。':'已停止，收到的内容已保留。'):reason instanceof Error?reason.message:'回复连接失败。'})
     } finally {clearTimeout(timer);if(running.current.get(roomId)===task)running.current.delete(roomId)}
   }
   useEffect(()=>{

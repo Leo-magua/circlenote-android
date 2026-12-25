@@ -21,4 +21,27 @@ class RevisionToolTest(unittest.TestCase):
  def test_no_current_source_and_cancellation_cannot_edit(self):
   m._context={};self.assertIn('error',m._apply_revision({'changes':[]}));self.assertIsNone(m._revision)
   self.setUp();m._cancelled.set();self.assertIn('error',m._apply_revision({'changes':[{'old_text':'旧标题','new_text':'新'}]}));self.assertIsNone(m._revision)
+ def test_build_prompt_deduplicates_source_and_keeps_annotations(self):
+  raw='# 唯一标记标题\n正文内容'
+  content=raw+'\n\n<当前笔记批注JSON>\n[{"quote":"唯一标记标题","text":"改短一点"}]\n</当前笔记批注JSON>\n'
+  prompt=m._build_prompt({'note':{'title':'测试','path':'test.md','format':'.md'},'content':content,'revisionSource':{'content':raw,'format':'.md'},'quote':'唯一标记标题','messages':[{'role':'user','content':'按批注修改'}],'contexts':[]})
+  self.assertEqual(1,prompt.count('唯一标记标题\n正文内容'))
+  self.assertIn('改短一点',prompt)
+  self.assertIn('按批注修改',prompt)
+ def test_large_html_circled_quote_extracts_verbatim_source_window(self):
+  filler='<p>无关背景内容填充段落。</p>\n'*1200
+  target='<section><p>需要修改的<strong>核心指标</strong>在这里</p></section>'
+  full='<html><body>\n'+filler+target+'\n'+filler+'</body></html>'
+  prompt=m._build_prompt({'note':{'title':'项目页','path':'proj.html','format':'.html'},'content':full,'revisionSource':{'content':full,'format':'.html'},'quote':'需要修改的 核心指标 在这里','messages':[{'role':'user','content':'把核心指标改成关键指标'}],'contexts':[{'title':'关联A','path':'a.md','content':'甲'*6000}]})
+  self.assertIn(target,prompt)
+  self.assertLess(len(prompt),14000)
+  self.assertNotIn('甲'*500,prompt)
+  self.assertIn('circlenote_read_related',prompt)
+ def test_read_note_avoids_duplicating_identical_content_and_source(self):
+  raw='<h1>标题</h1><p>正文</p>'
+  m._context={'note':{'title':'页'},'content':raw+'\n\n<当前笔记批注JSON>\n[{"quote":"标题","text":"改"}]\n</当前笔记批注JSON>\n','revisionSource':{'content':raw,'format':'.html'}}
+  res=m._read_note({})
+  self.assertEqual(raw,res['source']['content'])
+  self.assertNotIn('content',res)
+  self.assertIn('标题',res['annotations'])
 if __name__=='__main__':unittest.main()

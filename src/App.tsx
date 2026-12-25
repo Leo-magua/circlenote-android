@@ -47,26 +47,30 @@ import './spatial.css'
 function FileReader({ note, connector, expanded, onReturnDirectory, onToggleDirectory, directoryVisible, revision, artifactVersion, onSaveArtifact, artifactTask, onCancelArtifact, onHistory, onEditCurrent, historical, onSaveContent, primarySyncConnected }: {
   note: DemoNote; connector: Connector; expanded: boolean; onReturnDirectory: () => void; onToggleDirectory: () => void; directoryVisible: boolean; revision: number; artifactVersion?:string; onSaveArtifact:(draft:ArtifactDraft)=>void;artifactTask?:ArtifactTask;onCancelArtifact:()=>void;onHistory?:()=>void;onEditCurrent?:()=>void;historical:boolean;onSaveContent?:(content:string,format:string,expectedContent:string,expectedSource?:string)=>Promise<{mtime:number}>;primarySyncConnected?:boolean
 }) {
-  const [result, setResult] = useState<{ key: string; file?: DemoNote; artifact?:ArtifactDetail; sourceContent?:string; error?: string } | null>(null)
+  const [result, setResult] = useState<{ key: string; noteIdentity: string; file?: DemoNote; artifact?:ArtifactDetail; sourceContent?:string; error?: string } | null>(null)
   const [retry, setRetry] = useState(0)
-  const requestKey = `${connectorBase(connector)}:${note.id}:${artifactVersion??'original'}:${retry}:${revision}`
+  const noteIdentity = `${connectorBase(connector)}:${note.id}`
+  const requestKey = `${noteIdentity}:${artifactVersion??'original'}:${retry}:${revision}`
   useEffect(() => {
     const controller = new AbortController()
     loadFile(connector, note, controller.signal).then(async (loaded) => {
       const artifact=artifactVersion ? await readArtifact(connector,note,artifactVersion) : undefined
-      if (!controller.signal.aborted) setResult({ key: requestKey, sourceContent:loaded.original,file: artifact ? {...loaded,original:artifact.content,ext:artifact.format??'.html',editable:isOfflineApp&&(connectorBase(connector)===window.location.origin||connector.id===pcNotebook?.id)&&!historical} : loaded, artifact })
+      if (!controller.signal.aborted) setResult({ key: requestKey, noteIdentity, sourceContent:loaded.original,file: artifact ? {...loaded,original:artifact.content,ext:artifact.format??'.html',editable:isOfflineApp&&(connectorBase(connector)===window.location.origin||connector.id===pcNotebook?.id)&&!historical} : loaded, artifact })
     }).catch((reason) => {
-      if (!controller.signal.aborted) setResult({ key: requestKey, error: reason instanceof Error ? reason.message : '文件读取失败。' })
+      if (!controller.signal.aborted) setResult({ key: requestKey, noteIdentity, error: reason instanceof Error ? reason.message : '文件读取失败。' })
     })
     return () => controller.abort()
-  }, [connector, note, requestKey, artifactVersion, historical])
-  const file = result?.key === requestKey ? result.file : undefined
+  }, [connector, note, noteIdentity, requestKey, artifactVersion, historical])
+  const sameNote = result?.noteIdentity === noteIdentity
   const error = result?.key === requestKey ? result.error : undefined
+  const file = error ? undefined : (sameNote ? result?.file : undefined)
+  const activeArtifact = sameNote ? result?.artifact : undefined
+  const sourceContent = sameNote ? result?.sourceContent : undefined
   if (!file) return <section className="workspace-empty"><h2>{error ? '无法打开笔记' : '正在读取文件…'}</h2>{error && <><p role="alert">{error}</p><button className="paper-button" onClick={() => setRetry((value) => value + 1)}>重试</button></>}<Link to="/" className="paper-button" onClick={onReturnDirectory}>返回目录</Link></section>
   const primarySyncAnnotations = primarySyncConnected && !historical && file.projectId === 'CircleNote' && file.path && connectorBase(connector) === window.location.origin
     ? { sourceId: 'primary-sync', name: file.path, connected: true, primarySync: true }
     : undefined
-  return <NotePage key={`${file.id}:${connectorBase(connector)}:${requestKey}`} note={file} connector={connector} onReload={() => setRetry((value) => value + 1)} expanded={expanded} onToggleDirectory={onToggleDirectory} directoryVisible={directoryVisible} artifact={result?.artifact} onSaveArtifact={connector.type==='云端目录'?undefined:onSaveArtifact} artifactTask={artifactTask?{...artifactTask,expectedSource:artifactTask.mode==='tool'?result?.sourceContent:undefined}:undefined} onCancelArtifact={onCancelArtifact} onHistory={onHistory} onEditCurrent={onEditCurrent} historical={historical} onSaveContent={onSaveContent ? (content,format,expected)=>onSaveContent(content,format,expected,result?.sourceContent) : undefined} githubAnnotations={primarySyncAnnotations} />
+  return <NotePage key={`${file.id}:${connectorBase(connector)}:${retry}`} note={file} connector={connector} onReload={() => setRetry((value) => value + 1)} expanded={expanded} onToggleDirectory={onToggleDirectory} directoryVisible={directoryVisible} artifact={activeArtifact} onSaveArtifact={connector.type==='云端目录'?undefined:onSaveArtifact} artifactTask={artifactTask?{...artifactTask,expectedSource:artifactTask.mode==='tool'?sourceContent:undefined}:undefined} onCancelArtifact={onCancelArtifact} onHistory={onHistory} onEditCurrent={onEditCurrent} historical={historical} onSaveContent={onSaveContent ? (content,format,expected)=>onSaveContent(content,format,expected,sourceContent) : undefined} githubAnnotations={primarySyncAnnotations} />
 }
 
 function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, directoryOpen, setDirectoryOpen, initializing, initError, onSave }: {
