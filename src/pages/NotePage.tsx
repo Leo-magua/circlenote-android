@@ -1,4 +1,3 @@
-import { phoneBridgeAvailable, showPhoneBridge } from '../lib/phoneBridge'
 import { projectView, replaceMarkdown } from '../lib/projectProjection'
 import { useMemo } from 'react'
 import EditorVoiceInput from '../components/EditorVoiceInput'
@@ -15,7 +14,7 @@ import { connectorBase } from '../services/connectors'
 import { useNoteEditor } from '../hooks/useNoteEditor'
 import type { Connector } from '../data/demo'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Laptop, ScanLine, History, MoreHorizontal, MessageSquare, List, Download, Sparkles, PanelLeftOpen, PanelLeftClose, Eye, EyeOff, Pencil, Save, Undo2, BookOpen, RefreshCw, CloudUpload, CodeXml } from 'lucide-react'
+import { ScanLine, History, MoreHorizontal, MessageSquare, List, Download, Sparkles, PanelLeftOpen, PanelLeftClose, Eye, EyeOff, Pencil, Save, Undo2, BookOpen, RefreshCw, CloudUpload, CodeXml } from 'lucide-react'
 import ResultDemo from '../ResultDemo'
 import RealNoteReader from '../components/RealNoteReader'
 import type { ResultActions } from '../ResultDemo'
@@ -106,10 +105,6 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
               {tab === 'note' && !note.real && <DropdownMenu.Item className="reader-menu-item" onSelect={() => resultRef.current?.showSampleResult()}><Sparkles size={16} />AI 理解（示例）</DropdownMenu.Item>}
               <DropdownMenu.Item className="reader-menu-item" onSelect={() => { editor.setMode('preview'); resultRef.current?.openChat() }}><MessageSquare size={16} />AI 对话</DropdownMenu.Item>
               {(tab === 'result' || note.real) && <DropdownMenu.Item className="reader-menu-item" onSelect={() => resultRef.current?.toggleRecords()}><List size={16} />批注与记录</DropdownMenu.Item>}
-              {phoneBridgeAvailable && note.real && !project && !historical && note.projectId && note.path && connector &&
-                connector.type === '本地服务' && connectorBase(connector) === window.location.origin &&
-                <DropdownMenu.Item className="reader-menu-item" disabled={editor.mode === 'edit' || editor.dirty || editor.saving}
-                  onSelect={() => void showPhoneBridge(note.projectId, note.path)}><Laptop size={16} />连接 Mac Agent</DropdownMenu.Item>}
               {note.real && <DropdownMenu.Item className="reader-menu-item" disabled={editor.mode === 'edit'} onSelect={() => resultRef.current?.exportHtml?.()}><Download size={16} />导出 HTML（含批注）</DropdownMenu.Item>}
               {note.real && <DropdownMenu.Item className="reader-menu-item" disabled={editor.mode === 'edit'} onSelect={() => resultRef.current?.exportPdf?.()}><Download size={16} />导出 PDF（含批注）</DropdownMenu.Item>}
               <DropdownMenu.Item className="reader-menu-item" onSelect={() => resultRef.current?.exportMarkdown()}><Download size={16} />{note.real ? `导出原格式正文（${(note.ext??'.txt').slice(1).toUpperCase()}）` : '导出 Markdown'}</DropdownMenu.Item>

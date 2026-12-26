@@ -37,11 +37,6 @@ public class MainActivity extends BridgeActivity {
         updates.ready(uiRevision);
     }
 
-    @Override public void onResume() {
-        super.onResume();
-        TrustedDeviceService.resumeIfEnabled(this);
-    }
-
     @Override public void onDestroy() {
         launchTimer.removeCallbacks(recover);
         super.onDestroy();
@@ -56,7 +51,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RemoteChatPlugin.class);
         registerPlugin(LocalNotebookPlugin.class);
         registerPlugin(NotebookSyncPlugin.class);
-        registerPlugin(PhoneBridgePlugin.class);
         registerPlugin(JournalLinks.class);
         registerPlugin(PdfExportPlugin.class);
         super.onCreate(savedInstanceState);

@@ -1,4 +1,3 @@
-import { phoneBridgeAvailable, showPhoneBridge } from '../lib/phoneBridge'
 import UiUpdates from '../components/UiUpdates'
 import NotebookSyncSettings from '../components/NotebookSyncSettings'
 import GitHubSettings from '../components/GitHubSettings'
@@ -27,7 +26,6 @@ export default function SettingsPage({ connectors,onSave,onRefresh }: {connector
       <h2 className="group-label">笔记与同步</h2>
       {isHermesApp && <NotebookSyncSettings onSynced={onRefresh}/>}
       {isHermesApp && <GitHubSettings/>}
-      {phoneBridgeAvailable && <button type="button" className="settings-row" onClick={() => void showPhoneBridge()}><span><strong>电脑与 Agent 直连（旧桥接）</strong><small>亮屏时临时连接 Mac 或授权 Windows 直连本地目录</small></span></button>}
       {pcBase && <button className="settings-row" onClick={switchNotebook}><span><strong>{inPhoneArchive ? '返回电脑项目' : '查看手机旧笔记'}</strong><small>{inPhoneArchive ? '打开电脑上的项目原件' : '打开此设备之前保存的内容'}</small></span><ChevronRight size={18}/></button>}
       {!pcNotebook && <Link className="settings-row"  to="/settings/connectors"><span className="setting-symbol"><Plug size={23} /></span><span><strong>连接器管理</strong><small>管理设备、地址与笔记文件路径</small></span><span className="setting-count">{connectors.length}</span><ChevronRight size={18} /></Link>}
       {isOfflineApp&&!pcNotebook&&<OfflineFolderImport connectors={connectors} onSave={onSave} onRefresh={onRefresh}/>}
