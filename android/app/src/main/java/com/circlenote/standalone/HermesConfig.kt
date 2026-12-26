@@ -25,7 +25,7 @@ object HermesConfig {
         .put("keyConfigured", config.optString("apiKey").isNotEmpty())
         .put("keySource", if (config.optString("apiKey").isNotEmpty()) "custom" else "none")
     fun validateBody(body: JSONObject): JSONObject {
-        require(body.toString().length <= 400000) { "笔记上下文过大，请缩短后重试" }
+        require(body.toString().length <= 1500000) { "笔记上下文过大，请缩短后重试" }
         require(body.optString("provider") == "hermes") { "新包当前仅内置 Hermes；Codex 尚未集成" }
         require(body.optString("content").length in 0..120000) { "当前笔记上下文无效" }
         require((body.optJSONArray("messages")?.length() ?: 0) in 1..36) { "对话上下文无效" }

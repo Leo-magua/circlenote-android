@@ -54,7 +54,7 @@ export default function GitHubSettings() {
         <div>
           {vault ? <Cloud size={15}/> : <Github size={15}/>}
           <b>{source.label}</b>
-          <span>{label} · {source.connected?'已配置':'未连接'}{source.autoSync?' · 自动同步':''}</span>
+          <span>{label} · {source.connected?'已配置':'未连接'}{source.autoSync?(vault?' · 自动同步':' · 随云端同步'):''}</span>
         </div>
         <small>{desc}{source.headSha ? ` · ${source.headSha.slice(0,7)}` : ''}</small>
         <div className="gh-actions">
@@ -101,12 +101,14 @@ export default function GitHubSettings() {
         <label>路径<input name="folder" defaultValue={current?.folder} placeholder="留空索引整个私人仓库" autoCapitalize="none" spellCheck={false}/></label>
       </>}
       <label className="gh-check">
-        <input type="checkbox" name="autoSync" defaultChecked={current ? Boolean(current.autoSync) : activeProvider === 'vault'}/>
-        <span>自动同步修改（编辑后静默提交，断网/锁屏恢复网络后自动补传）</span>
+        <input type="checkbox" name="autoSync" defaultChecked={current ? Boolean(current.autoSync) : true}/>
+        <span>{activeProvider === 'vault'
+          ? '自动同步修改（编辑后静默提交，断网/锁屏恢复网络后自动补传）'
+          : '随云端同步自动提交到仓库分支（编辑先保留草稿，随云端同步或刷新目录合并提交）'}</span>
       </label>
       <small>{activeProvider === 'vault'
         ? '连接自有服务器（如阿里云）上的私密 Vault：国内免代理、令牌仅存本机 Keystore，支持多格式、批注同步与历史归档。'
-        : '配置私人 GitHub 仓库作为云端索引：无需自建服务器，支持 Markdown、HTML、TXT 新建编辑删除与批注同步。'}</small>
+        : '配置 GitHub 仓库作为独立数据源：支持 Markdown、HTML、TXT 新建编辑删除与批注同步，提交时校验远端版本避免覆盖。'}</small>
       <div className="gh-actions"><button disabled={busy} className="gh-connect">保存配置</button><button type="button" disabled={busy} onClick={()=>{setEditing(undefined);setMessage('')}}>取消</button></div>
     </form>}
     {(message || error) && <small role="alert">{message || error}</small>}

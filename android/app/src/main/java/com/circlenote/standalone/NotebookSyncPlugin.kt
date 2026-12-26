@@ -271,6 +271,7 @@ class NotebookSyncPlugin : Plugin() {
     @PluginMethod fun syncNow(call: PluginCall) = run(call) {
         val force = call.getBoolean("force") == true
         val report = manager.syncNow(force = force)
+        runCatching { VaultSyncJobService.flushAttachedSources(context) }
         val res = JSObject(report.json().toString())
         res.put("status", manager.statusJson())
         call.resolve(res)

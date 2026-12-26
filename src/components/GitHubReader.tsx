@@ -34,7 +34,7 @@ export default function GitHubReader({id,revision,expanded,directoryVisible,onTo
         const title = stripGitHubNoteExt(leaf)
         setError('')
         setNote(previous => {
-          if (previous && (editing.current || (automatic && (page.draft || previous.github?.sha === page.sha)))) return previous
+          if (previous && (editing.current || page.draft || (automatic && previous.github?.sha === page.sha))) return previous
           return {id,title,path:fileName,connectorId:sourceId,original:page.html,real:true,editable:true,
             folders:parts,updated:page.status,ext,github:page}
         })

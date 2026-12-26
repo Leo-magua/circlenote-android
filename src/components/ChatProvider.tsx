@@ -12,7 +12,16 @@ export default function ChatProvider({children}:{children:ReactNode}) {
   useLayoutEffect(()=>{latest.current=board},[board])
   const hasStreaming=board.conversations.some(room=>room.messages.some(m=>m.state==='streaming'))
   useEffect(()=>{
-    const save=()=>{try {localStorage.setItem(CHAT_BOARD_KEY,JSON.stringify(latest.current))} catch {queueMicrotask(()=>setStorageError('浏览器存储已满或不可用，当前对话变更尚未保存。'))}}
+    const compact=(value:ChatBoard):ChatBoard=>({...value,conversations:value.conversations.map(room=>({...room,messages:room.messages.map(m=>{
+      const t=m.artifactTask
+      if(!t)return m
+      const next={...t}
+      if((next.revisionContent?.length??0)>24000)delete next.revisionContent
+      if((next.expectedContent?.length??0)>24000)delete next.expectedContent
+      if((next.expectedSource?.length??0)>24000)delete next.expectedSource
+      return {...m,artifactTask:next}
+    })}))})
+    const save=()=>{try {localStorage.setItem(CHAT_BOARD_KEY,JSON.stringify(compact(latest.current)))} catch {queueMicrotask(()=>setStorageError('浏览器存储已满或不可用，当前对话变更尚未保存。'))}}
     if(!hasStreaming){save();return}
     const timer=window.setTimeout(save,500)
     const flush=()=>{window.clearTimeout(timer);save()}

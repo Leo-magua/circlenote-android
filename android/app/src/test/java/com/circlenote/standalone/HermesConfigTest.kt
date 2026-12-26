@@ -43,5 +43,14 @@ class HermesConfigTest {
         assertSame(body,HermesConfig.validateBody(body));messages.put(JSONObject())
         try{HermesConfig.validateBody(body);fail("oversized history accepted")}catch(_:IllegalArgumentException){}
     }
+    @Test fun largeHtmlRevisionSourceIsAcceptedWithinBodyBudget() {
+        val messages = org.json.JSONArray().put(JSONObject().put("role", "user").put("content", "修改这一段"))
+        val ok = JSONObject().put("provider", "hermes").put("content", "x".repeat(80000)).put("messages", messages)
+            .put("revisionSource", JSONObject().put("format", ".html").put("content", "<p>" + "a".repeat(350000) + "</p>"))
+        assertSame(ok, HermesConfig.validateBody(ok))
+        val tooBig = JSONObject().put("provider", "hermes").put("content", "").put("messages", messages)
+            .put("revisionSource", JSONObject().put("format", ".html").put("content", "a".repeat(1500001)))
+        try { HermesConfig.validateBody(tooBig); fail("oversized body accepted") } catch (_: IllegalArgumentException) {}
+    }
 
 }

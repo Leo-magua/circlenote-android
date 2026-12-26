@@ -44,4 +44,19 @@ class RevisionToolTest(unittest.TestCase):
   self.assertEqual(raw,res['source']['content'])
   self.assertNotIn('content',res)
   self.assertIn('标题',res['annotations'])
+ def test_large_html_partial_revision_and_search_within_1mb(self):
+  filler='<p>'+'x'*350+'</p>\n'*950
+  tail='<section><p>尾部待更新项目进展</p></section>'
+  large='<html><body>'+filler+tail+'</body></html>'
+  m._context={'content':large[:80000],'revisionSource':{'content':large,'format':'.html'}}
+  found=m._search({'query':'尾部待更新项目进展'})
+  self.assertEqual(1,len(found['matches']))
+  res=m._apply_revision({'changes':[{'old_text':'尾部待更新项目进展','new_text':'尾部已更新项目进展'}]})
+  self.assertEqual('staged',res['status'])
+  self.assertIn('尾部已更新项目进展',m._revision['content'])
+  m._revision=None
+  m._context={'revisionSource':{'content':'<html>'+'a'*1000000+'</html>','format':'.html'}}
+  oversized=m._apply_revision({'changes':[{'old_text':'<html>','new_text':'<!doctype html><html>'}]})
+  self.assertIn('error',oversized)
+  self.assertIsNone(m._revision)
 if __name__=='__main__':unittest.main()

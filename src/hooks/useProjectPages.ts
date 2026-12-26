@@ -29,10 +29,12 @@ export const projectPages = registerPlugin<{
   disconnect(args: {id:string; remove:boolean}): Promise<void>
 }>('ProjectPages')
 
-export function useProjectPages(sync = true) {
+export function useProjectPages(sync = true, onSynced?: () => void) {
   const [sources, setSources] = useState<GitHubSource[]>([])
   const [error, setError] = useState('')
   const seq = useRef(0)
+  const onSyncedRef = useRef(onSynced)
+  useEffect(() => { onSyncedRef.current = onSynced }, [onSynced])
   const refresh = useCallback(async (online = true, force = false) => {
     if (!isHermesApp) return
     const ticket = ++seq.current
@@ -44,6 +46,12 @@ export function useProjectPages(sync = true) {
       if (ticket === seq.current) setError('云端目录读取失败，请刷新后重试。')
     }
   }, [])
+  const syncAndRefresh = useCallback(async (force = true) => {
+    if (!isHermesApp) return
+    const res = await projectPages.syncPending().catch(() => null)
+    if (res && res.synced > 0) onSyncedRef.current?.()
+    await refresh(true, force)
+  }, [refresh])
   useEffect(() => {
     if (!isHermesApp) return
     let live = true
@@ -51,7 +59,8 @@ export function useProjectPages(sync = true) {
       if (document.hidden) return
       const connected = await refresh(false)
       if (live && sync && connected && navigator.onLine) {
-        await projectPages.syncPending().catch(() => {})
+        const res = await projectPages.syncPending().catch(() => null)
+        if (live && res && res.synced > 0) onSyncedRef.current?.()
         if (live) await refresh()
       }
     }
@@ -64,5 +73,5 @@ export function useProjectPages(sync = true) {
       window.removeEventListener('online',load)
     }
   }, [refresh,sync])
-  return {sources,refresh,error}
+  return {sources,refresh,syncAndRefresh,error}
 }

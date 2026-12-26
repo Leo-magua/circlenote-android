@@ -15,7 +15,8 @@ test('cancelled during asynchronous listener registration never starts network I
 test('native start and connection failures always detach and preserve previously delivered partial text',async()=>{const b=bridge(),parts=[],p=consumeNativeChat(b,base,job,stream,new AbortController().signal,s=>parts.push(s.text)),rejected=assert.rejects(p,/断开/);await tick();b.emit({streamId:stream,snapshot:snapshot('已有内容')});b.emit({streamId:stream,error:'连接断开'});await rejected;assert.deepEqual(parts,['已有内容']);assert.equal(b.removed,1);const c=bridge();c.start=async()=>{throw new Error('无法开始')};await assert.rejects(consumeNativeChat(c,base,job,stream,new AbortController().signal,()=>{}),/无法开始/);assert.equal(c.removed,1)})
 test('revision snapshots keep structured HTML or Markdown and reject malformed/oversized proposals',()=>{
  const valid={...snapshot('已提交修订','completed'),revision:{content:'# 新标题',format:'.md'}};assert.deepEqual(chatSnapshot(valid,job).revision,valid.revision)
- for(const revision of [{content:'x',format:'.js'},{content:1,format:'.md'},{content:'x'.repeat(80001),format:'.md'}])assert.throws(()=>chatSnapshot({...valid,revision},job))
+ const largeHtml={...snapshot('已提交修订','completed'),revision:{content:'<p>'+'a'.repeat(350000)+'</p>',format:'.html'}};assert.equal(chatSnapshot(largeHtml,job).revision.content.length,350007)
+ for(const revision of [{content:'x',format:'.js'},{content:1,format:'.md'},{content:'x'.repeat(1000001),format:'.md'}])assert.throws(()=>chatSnapshot({...valid,revision},job))
 })
 test('running snapshots accept bounded live status text and reject invalid status values',()=>{
  assert.equal(chatSnapshot({...snapshot('','running'),status:'正在应用修改…'},job).status,'正在应用修改…')

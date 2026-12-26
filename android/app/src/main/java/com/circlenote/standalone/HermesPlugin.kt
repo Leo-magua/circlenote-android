@@ -66,7 +66,12 @@ class HermesPlugin : Plugin() {
             val oldest = jobs.entries.filter { it.key != activeId }.minByOrNull { it.value.optLong("created") } ?: break
             jobs.remove(oldest.key)
         }
-        val data = JSONObject(); jobs.forEach { (id, value) -> data.put(id, value) }
+        val data = JSONObject()
+        jobs.forEach { (id, value) ->
+            val copy = JSONObject(value.toString())
+            if ((copy.optJSONObject("revision")?.optString("content")?.length ?: 0) > 80000) copy.remove("revision")
+            data.put(id, copy)
+        }
         val temp = File(context.filesDir, "hermes-jobs-v1.next")
         temp.writeText(data.toString()); if (!temp.renameTo(stateFile)) throw IllegalStateException("回复缓存保存失败")
     }

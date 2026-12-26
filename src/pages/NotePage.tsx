@@ -37,7 +37,7 @@ export default function NotePage({ onProjectChange, onProjectBusy, projectError,
   const [raw,setRaw]=useState(false)
   const projection=useMemo(()=>isHtmlProject ? projectView(editor.draft.content) : undefined,[isHtmlProject,editor.draft.content])
   const markdown=!raw && projection?.markdown
-  useEffect(()=>{onProjectBusy?.(editor.dirty||editor.saving||editor.mode==='edit')},[editor.dirty,editor.saving,editor.mode,onProjectBusy])
+  useEffect(()=>{onProjectBusy?.(editor.saving||editor.mode==='edit')},[editor.saving,editor.mode,onProjectBusy])
   const pageEditing = !project && note.ext === '.html' && isPageNote(note.original)
   const [imageSlot, setImageSlot] = useState<HTMLDivElement | null>(null)
   const [imageBusy, setImageBusy] = useState(false)

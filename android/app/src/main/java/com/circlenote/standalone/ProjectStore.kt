@@ -288,6 +288,10 @@ internal class ProjectStore(private val ctx: Context, val source: ProjectSource)
         var failed = 0
         for ((name, pending) in pendingDrafts()) {
             try {
+                if (!canAutoPublishDraft(name, pending.html, cached(name)?.html)) {
+                    failed++
+                    continue
+                }
                 val saved = api.update(ProjectFile(name, pending.html), pending.base)
                 recordFile(saved)
                 synchronized(draftLock) {
@@ -302,4 +306,13 @@ internal class ProjectStore(private val ctx: Context, val source: ProjectSource)
         }
         return FlushResult(synced, conflicts, failed)
     }
+}
+
+internal fun canAutoPublishDraft(name: String, draftHtml: String, cachedOriginal: String?): Boolean {
+    if (noteExtension(name) != ".html") return true
+    if (draftHtml.isBlank()) return false
+    if (cachedOriginal != null && ProjectText.markdown(cachedOriginal) != null) {
+        if (ProjectText.markdown(draftHtml) == null) return false
+    }
+    return true
 }

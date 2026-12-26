@@ -351,7 +351,7 @@ def _apply_revision(args):
         if not isinstance(change, dict) or not isinstance(change.get('old_text'), str) or not isinstance(change.get('new_text'), str) or not change['old_text'] or content.count(change['old_text']) != 1:
             return {'error': 'old_text must match exactly once. Read the source and include more surrounding text. This call applied nothing.'}
         content = content.replace(change['old_text'], change['new_text'], 1)
-    if not content.strip() or len(content) > 80000 or content == source['content']:
+    if not content.strip() or len(content.encode('utf-8')) > 1000000 or content == source['content']:
         return {'error': 'Revision is empty, unchanged or too large; no changes applied.'}
     _revision = {'content': content, 'format': source['format']}
     return {'status': 'staged', 'changes': len(changes), 'message': 'Revision staged. CircleNote handles saving separately. A GitHub revision requires the user to apply the proposal and confirm publishing. Do not claim it has already been saved.'}
@@ -361,7 +361,8 @@ def _search(args):
     query = str(args.get('query', ''))[:200]
     if not query:
         return {'matches': [], 'error': 'query must not be empty'}
-    text = str(_context.get('content', ''))
+    rev = _context.get('revisionSource')
+    text = str(rev.get('content')) if isinstance(rev, dict) and isinstance(rev.get('content'), str) else str(_context.get('content', ''))
     start, matches = 0, []
     while len(matches) < 8:
         pos = text.casefold().find(query.casefold(), start)

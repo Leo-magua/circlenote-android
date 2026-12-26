@@ -80,7 +80,9 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
   const directorySizing=useDirectoryWidth(workspaceRef,expanded)
   const resizeHandle=<DirectoryResizeHandle width={directorySizing.width} min={directorySizing.bounds.min} max={directorySizing.bounds.max} onChange={directorySizing.change} onStart={()=>directorySizing.setResizing(true)} onEnd={directorySizing.finish} onReset={directorySizing.reset}/>
   const { id } = useParams()
-  const github = useProjectPages()
+  const [fileRevision, setFileRevision] = useState(0)
+  const onProjectSynced = useCallback(() => setFileRevision(v => v + 1), [])
+  const github = useProjectPages(true, onProjectSynced)
   const gitNote = isHermesApp && id?.startsWith('github:') ? id : undefined
   const [search]=useSearchParams(),routeTo=useNavigate(),chat=useChat()
   const route=useLocation()
@@ -109,7 +111,6 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
     return()=>{live=false}
   },[connectors,artifactRevision,notes])
   const [mobileDirectoryOpen, setMobileDirectoryOpen] = useState(false)
-  const [fileRevision, setFileRevision] = useState(0)
   const refreshWorkspace=useCallback(()=>{refresh();setArtifactRevision(v=>v+1);setFileRevision(v=>v+1)},[refresh])
   const primarySync = useNotebookSync(refreshWorkspace)
   const preferredNotes = notes.filter((item) => item.connectorId === connectors[0]?.id)
@@ -200,7 +201,7 @@ function NotebookWorkspace({ connectors, notes, sources, refresh, expanded, dire
   }
   const fileDirectory = <NoteDirectory {...browseActions} github={github} primarySync={primarySync} connectors={connectors} notes={notes} sources={sources} selectedId={gitNote ?? note?.id} loading={initializing} error={initError} onSelect={() => setMobileDirectoryOpen(false)} onRemove={(id) => onSave(connectors.filter(item => item.id !== id))} onRefresh={() => { refresh(); setArtifactRevision(value=>value+1); setFileRevision((value) => value + 1) }} />
   const directory=<div className={'notebook-browse'+(overview?' browse-wide':'')}>
-    {timeline?<ResultTimeline {...browseActions} notes={notes} connectors={connectors} artifacts={artifacts} loading={loading} sourceError={Object.values(sources).some(s=>s.status==='error')} split={!overview} refresh={()=>{refreshWorkspace();void primarySync.syncNow(true)}} project={project} onProject={setProject} onOpen={()=>{setDirectoryOpen(true);setMobileDirectoryOpen(false)}}/>:fileDirectory}
+    {timeline?<ResultTimeline {...browseActions} notes={notes} connectors={connectors} artifacts={artifacts} loading={loading} sourceError={Object.values(sources).some(s=>s.status==='error')} split={!overview} refresh={()=>{refreshWorkspace();void primarySync.syncNow(true);void github.syncAndRefresh(true)}} project={project} onProject={setProject} onOpen={()=>{setDirectoryOpen(true);setMobileDirectoryOpen(false)}}/>:fileDirectory}
   </div>
   const linkedCurrent=note&&connector?`${connectorBase(connector)}:${note.id}`:''
   const linkedChoices:ChatNote[]=note?notes.filter(n=>n.connectorId===note.connectorId&&n.id!==note.id&&n.folders.join('/')===note.folders.join('/')).map(n=>({id:`${connectorBase(connectors.find(c=>c.id===n.connectorId)!)}:${n.id}`,title:n.title,path:n.path??n.title,format:n.ext??'.md'})):[]

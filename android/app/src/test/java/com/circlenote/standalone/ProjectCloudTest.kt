@@ -293,4 +293,13 @@ class ProjectCloudTest {
         assertThrows(ProjectFailure::class.java) { api.update(ProjectFile(file, html), base) }
         assertEquals(1, writes)
     }
+
+    @Test fun autoPublishDraftGuardsHtmlIntegrity() {
+        assertTrue(canAutoPublishDraft("projects/YOYOCall.html", "<html><body>ok</body></html>", "<html><body>old</body></html>"))
+        assertFalse(canAutoPublishDraft("projects/YOYOCall.html", "   ", "<html><body>old</body></html>"))
+        val embedded = """<script id="source" type="application/json">{"md":"# 标题"}</script>"""
+        assertTrue(canAutoPublishDraft("projects/page.html", embedded.replace("标题", "新标题"), embedded))
+        assertFalse(canAutoPublishDraft("projects/page.html", embedded.replace("{\"md\"", "{{\"md\""), embedded))
+        assertTrue(canAutoPublishDraft("notes/empty.md", "", "# old"))
+    }
 }

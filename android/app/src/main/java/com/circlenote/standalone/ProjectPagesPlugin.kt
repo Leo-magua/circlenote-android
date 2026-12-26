@@ -143,7 +143,8 @@ class ProjectPagesPlugin : Plugin() {
             if (html.toByteArray().size > MAX_PROJECT) throw ProjectFailure("草稿超过 1 MB，未写入，请缩小后再试。")
             store.saveDraft(name, ProjectDraft(base, html))
             if (store.source.autoSync && store.connected) {
-                runCatching { VaultSyncJobService.schedule(context) }
+                val delayMs = if (store.source.isVault) 15_000L else 5 * 60_000L
+                runCatching { VaultSyncJobService.schedule(context, delayMs) }
             }
         }
         call.resolve()

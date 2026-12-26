@@ -97,7 +97,7 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
     draftRef.current = next
     setDraft(next)
     setError(persist(next) ? '' : '浏览器无法保存草稿，请在离开前保存文件。')
-    setMessage(content !== next.base ? (project ? `草稿 · 尚未同步到${providerLabel}` : '未保存 · 草稿保留在此浏览器') : '')
+    setMessage(content !== next.base ? (project ? (project.autoSync && project.provider !== 'vault' ? `草稿 · 将随云端同步提交到${providerLabel}` : `草稿 · 尚未同步到${providerLabel}`) : '未保存 · 草稿保留在此浏览器') : '')
   }
   const discard = async () => {
     if (project) {
@@ -150,19 +150,20 @@ export function useNoteEditor(note: DemoNote, connector?: Connector, saveVersion
     }
   }, [project, conflict, note.ext, targetId, targetName, providerLabel, onProjectChange])
 
-  // Auto-sync debounced push and background-transition flush when source has autoSync enabled.
+  // Vault sources push shortly after edits; GitHub sources coalesce edits into cloud sync cycles.
+  const immediateAutoSync = Boolean(project?.autoSync && project.provider === 'vault' && project.connected && !conflict)
   useEffect(() => {
-    if (!project?.autoSync || !project.connected || conflict || !dirty) return
+    if (!immediateAutoSync || !dirty) return
     const timer = window.setTimeout(() => { void publishCloud(true) }, 3500)
     return () => window.clearTimeout(timer)
-  }, [project?.autoSync, project?.connected, conflict, dirty, draft.content, publishCloud])
+  }, [immediateAutoSync, dirty, draft.content, publishCloud])
 
   useEffect(() => {
-    if (!project?.autoSync || !project.connected || conflict) return
+    if (!immediateAutoSync) return
     const onHide = () => { if (document.hidden && draftRef.current.content !== draftRef.current.base) void publishCloud(true) }
     document.addEventListener('visibilitychange', onHide)
     return () => document.removeEventListener('visibilitychange', onHide)
-  }, [project?.autoSync, project?.connected, conflict, publishCloud])
+  }, [immediateAutoSync, publishCloud])
 
   const save = async () => {
     if (!editable || !dirty || busy.current) return

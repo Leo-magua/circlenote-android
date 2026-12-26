@@ -108,7 +108,7 @@ export default function NoteDirectory({ navigation, capture, github, primarySync
   })
   const hasSources = directories.length + projects.length > 0
   const visibleCount = [...projects,...directories].reduce((total, source) => total + source.tree.reduce((count, node) => count + noteCount(node), 0), 0)
-  const refreshAll = () => { onRefresh(); void primarySync?.syncNow(true); void github?.refresh(true, true) }
+  const refreshAll = () => { onRefresh(); void primarySync?.syncNow(true); void github?.syncAndRefresh(true) }
   return <section id="notebook-directory" className="note-directory" aria-label="笔记目录">
     <BrowseHeader refresh={refreshAll} label="刷新文件目录" busy={connecting}/>
     <div className="directory-scroll">
